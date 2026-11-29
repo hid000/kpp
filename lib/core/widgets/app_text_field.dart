@@ -142,37 +142,59 @@ class AppDropdownField extends StatelessWidget {
     required this.label,
     required this.items,
     this.initialValue,
+    this.onChanged,
+    this.validator,
   });
 
   final String label;
   final List<String> items;
   final String? initialValue;
+  final ValueChanged<String?>? onChanged;
+  final FormFieldValidator<String>? validator;
 
   @override
   Widget build(BuildContext context) {
     return DropdownButtonFormField<String>(
-      initialValue: initialValue,
+      initialValue: items.contains(initialValue) ? initialValue : null,
+      isExpanded: true,
+      validator: validator,
       decoration: InputDecoration(labelText: label),
       items: [
         for (final item in items)
-          DropdownMenuItem(value: item, child: Text(item)),
+          DropdownMenuItem(
+            value: item,
+            child: Text(item, overflow: TextOverflow.ellipsis),
+          ),
       ],
-      onChanged: (_) {},
+      onChanged: onChanged ?? (_) {},
     );
   }
 }
 
 /// Поле пошуку зі значком лупи та необов'язковою підказкою гарячої клавіші.
 class AppSearchField extends StatelessWidget {
-  const AppSearchField({super.key, required this.hint, this.shortcut});
+  const AppSearchField({
+    super.key,
+    required this.hint,
+    required this.onChanged,
+    this.initialValue,
+    this.shortcut,
+    this.focusNode,
+  });
 
   final String hint;
+  final ValueChanged<String> onChanged;
+  final String? initialValue;
   final String? shortcut;
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = Theme.of(context).colorScheme;
-    return TextField(
+    return TextFormField(
+      initialValue: initialValue,
+      focusNode: focusNode,
+      onChanged: onChanged,
       decoration: InputDecoration(
         labelText: 'Пошук',
         hintText: hint,

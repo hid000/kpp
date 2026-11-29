@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../core/data/mock_data.dart';
 import '../../core/models/stage.dart';
 import '../../core/models/vacancy.dart';
 import '../../core/services/app_services.dart';
+import '../../core/state/job_store.dart';
+import '../../core/state/vacancy_filter.dart';
 import '../../core/widgets/widgets.dart';
 import '../../routes/app_routes.dart';
 
@@ -12,90 +13,106 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final TextTheme text = Theme.of(context).textTheme;
-
     return AppShell(
       selectedIndex: 0,
       title: 'Головна',
-      body: PageBody(
-        children: [
-          Text(
-            'Вітаємо, ${AppServices.of(context).auth.currentUser?.firstName ?? ''}!',
-            style: text.headlineLarge,
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Ось що відбувається з вашим пошуком роботи',
-            style: text.titleMedium,
-          ),
-          const SizedBox(height: 32),
-          const _StatsGrid(),
-          const SizedBox(height: 40),
-          ResponsiveColumns(
-            main: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SectionCard(
-                  title: 'Найближчі співбесіди',
-                  trailing: _AllButton(route: AppRoutes.interviews),
-                  child: Column(
-                    children: [
-                      for (final (i, interview)
-                          in MockData.upcomingInterviews.indexed) ...[
-                        if (i > 0) const Divider(),
-                        InterviewRow(interview: interview),
-                      ],
+      body: StoreView(builder: _content),
+    );
+  }
+
+  Widget _content(BuildContext context, JobStore store) {
+    final TextTheme text = Theme.of(context).textTheme;
+    final List<Vacancy> recent = VacancyFilter()
+        .apply(store.vacancies, VacancySort.newest)
+        .take(4)
+        .toList();
+
+    return PageBody(
+      children: [
+        Text(
+          'Вітаємо, ${AppServices.of(context).auth.currentUser?.firstName ?? ''}!',
+          style: text.headlineLarge,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          'Ось що відбувається з вашим пошуком роботи',
+          style: text.titleMedium,
+        ),
+        const SizedBox(height: 32),
+        _StatsGrid(store: store),
+        const SizedBox(height: 40),
+        ResponsiveColumns(
+          main: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SectionCard(
+                title: 'Найближчі співбесіди',
+                trailing: const _AllButton(route: AppRoutes.interviews),
+                child: Column(
+                  children: [
+                    for (final (i, interview)
+                        in store.upcomingInterviews.take(3).indexed) ...[
+                      if (i > 0) const Divider(),
+                      InterviewRow(
+                        interview: interview,
+                        onTap: () => Navigator.pushNamed(
+                          context,
+                          AppRoutes.interviewDetails,
+                          arguments: interview.id,
+                        ),
+                      ),
                     ],
-                  ),
+                  ],
                 ),
-                const SizedBox(height: 30),
-                SectionCard(
-                  title: 'Останні вакансії',
-                  trailing: _AllButton(route: AppRoutes.vacancies),
-                  child: Column(
-                    children: [
-                      for (final (i, vacancy)
-                          in MockData.vacancies.take(4).indexed) ...[
-                        if (i > 0) const Divider(),
-                        _RecentVacancyRow(vacancy: vacancy),
-                      ],
+              ),
+              const SizedBox(height: 30),
+              SectionCard(
+                title: 'Останні вакансії',
+                trailing: const _AllButton(route: AppRoutes.vacancies),
+                child: Column(
+                  children: [
+                    for (final (i, vacancy) in recent.indexed) ...[
+                      if (i > 0) const Divider(),
+                      _RecentVacancyRow(vacancy: vacancy),
                     ],
-                  ),
+                  ],
                 ),
-              ],
-            ),
-            side: const _FunnelCard(),
+              ),
+            ],
           ),
-        ],
-      ),
+          side: _FunnelCard(funnel: store.funnel),
+        ),
+      ],
     );
   }
 }
 
 class _StatsGrid extends StatelessWidget {
-  const _StatsGrid();
+  const _StatsGrid({required this.store});
+
+  final JobStore store;
 
   @override
   Widget build(BuildContext context) {
-    const List<StatCard> cards = [
+    final List<StatCard> cards = [
       StatCard(
         icon: Icons.work,
-        value: '${MockData.totalVacancies}',
+        value: '${store.vacancies.length}',
         label: 'Усього вакансій',
       ),
       StatCard(
         icon: Icons.check,
-        value: '${MockData.activeApplications}',
+        value: '${store.activeApplications}',
         label: 'Активні заявки',
       ),
       StatCard(
         icon: Icons.event,
-        value: '${MockData.interviewsThisWeek}',
+        value: '${store.interviewsThisWeek}',
         label: 'Співбесіди (7 днів)',
       ),
       StatCard(
         icon: Icons.person,
-        value: '${MockData.offers}',
+        value: '${store.offers}',
         label: 'Пропозиції',
       ),
     ];
@@ -152,7 +169,7 @@ class _RecentVacancyRow extends StatelessWidget {
       onTap: () => Navigator.pushNamed(
         context,
         AppRoutes.vacancyDetails,
-        arguments: vacancy,
+        arguments: vacancy.id,
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 24),
@@ -196,11 +213,13 @@ class _RecentVacancyRow extends StatelessWidget {
 }
 
 class _FunnelCard extends StatelessWidget {
-  const _FunnelCard();
+  const _FunnelCard({required this.funnel});
+
+  final Map<Stage, int> funnel;
 
   @override
   Widget build(BuildContext context) {
-    final int max = MockData.funnel.values.reduce((a, b) => a > b ? a : b);
+    final int max = funnel.values.reduce((a, b) => a > b ? a : b);
     return SectionCard(
       title: 'Воронка заявок',
       showDivider: false,
@@ -211,7 +230,7 @@ class _FunnelCard extends StatelessWidget {
               padding: const EdgeInsets.only(bottom: 30),
               child: FunnelBar(
                 stage: stage,
-                value: MockData.funnel[stage] ?? 0,
+                value: funnel[stage] ?? 0,
                 max: max,
               ),
             ),

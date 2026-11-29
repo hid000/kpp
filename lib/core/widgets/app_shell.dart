@@ -185,3 +185,32 @@ class PageBody extends StatelessWidget {
     );
   }
 }
+
+/// Відступи сторінки: менші на телефоні.
+EdgeInsets pagePadding(BuildContext context) {
+  final bool narrow = MediaQuery.sizeOf(context).width < 600;
+  return EdgeInsets.symmetric(
+    horizontal: narrow ? 16 : 40,
+    vertical: narrow ? 16 : 28,
+  );
+}
+
+/// Прокручувана сторінка зі сліверами для списків і сіток, елементи яких
+/// будуються лише коли потрапляють на екран.
+class SliverPage extends StatelessWidget {
+  const SliverPage({super.key, required this.slivers});
+
+  final List<Widget> slivers;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: pagePadding(context),
+          sliver: SliverMainAxisGroup(slivers: slivers),
+        ),
+      ],
+    );
+  }
+}

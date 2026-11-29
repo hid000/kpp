@@ -1,101 +1,92 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/auth/app_user.dart';
-import '../../core/auth/auth_failure.dart';
 import '../../core/services/app_services.dart';
+import '../../core/state/profile_view_model.dart';
+import '../../core/state/settings_model.dart';
 import '../../core/utils/validators.dart';
 import '../../core/widgets/widgets.dart';
 import '../../routes/app_routes.dart';
-import '../../theme/theme_controller.dart';
 import 'widgets/photo_picker_dialog.dart';
 
-class ProfileScreen extends StatefulWidget {
+class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
   @override
-  State<ProfileScreen> createState() => _ProfileScreenState();
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider(
+      create: (_) => ProfileViewModel(AppServices.of(context)),
+      child: Consumer<ProfileViewModel>(
+        builder: (context, profile, _) {
+          final AppUser? user = profile.user;
+          if (user == null) {
+            return const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            );
+          }
+          return _ProfileView(profile: profile, user: user);
+        },
+      ),
+    );
+  }
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
-  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
-  final TextEditingController _firstName = TextEditingController();
-  final TextEditingController _lastName = TextEditingController();
+class _ProfileView extends StatefulWidget {
+  const _ProfileView({required this.profile, required this.user});
 
-  bool _initialized = false;
-  bool _saving = false;
-  String? _error;
+  final ProfileViewModel profile;
+  final AppUser user;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_initialized) return;
-    _initialized = true;
-    final AppUser? user = AppServices.of(context).auth.currentUser;
-    _firstName.text = user?.firstName ?? '';
-    _lastName.text = user?.lastName ?? '';
-  }
+  State<_ProfileView> createState() => _ProfileViewState();
+}
+
+class _ProfileViewState extends State<_ProfileView> {
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  late final TextEditingController _firstName = TextEditingController(
+    text: widget.user.firstName,
+  );
+  late final TextEditingController _lastName = TextEditingController(
+    text: widget.user.lastName,
+  );
+  late final TextEditingController _position = TextEditingController(
+    text: context.read<SettingsModel>().desiredPosition,
+  );
 
   @override
   void dispose() {
     _firstName.dispose();
     _lastName.dispose();
+    _position.dispose();
     super.dispose();
   }
 
-  /// Виконує зміну профілю, показує результат і повертає true при успіху.
-  Future<bool> _run(
-    Future<void> Function(AppServices services) action, {
-    required String success,
-    required String reason,
-  }) async {
-    final AppServices services = AppServices.of(context);
-    setState(() {
-      _saving = true;
-      _error = null;
-    });
-    try {
-      await action(services);
-      if (mounted) showInfoSnackBar(context, success);
-      return true;
-    } on AuthFailure catch (e) {
-      if (mounted) setState(() => _error = e.message);
-    } catch (e, stackTrace) {
-      await services.errors.recordError(e, stackTrace, reason: reason);
-      if (mounted) setState(() => _error = 'Не вдалося зберегти зміни.');
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
-    return false;
-  }
-
   Future<void> _saveProfile() async {
-    if (_saving || !_formKey.currentState!.validate()) return;
-    final String name = '${_firstName.text.trim()} ${_lastName.text.trim()}'
-        .trim();
-    final bool ok = await _run(
-      (s) => s.auth.updateProfile(displayName: name),
-      success: 'Профіль оновлено',
-      reason: 'Помилка оновлення профілю',
+    if (!_formKey.currentState!.validate()) return;
+    final SettingsModel settings = context.read<SettingsModel>();
+    // Бажана посада не входить до Firebase Auth і зберігається на пристрої.
+    await settings.setDesiredPosition(_position.text);
+    final bool ok = await widget.profile.updateName(
+      _firstName.text,
+      _lastName.text,
     );
-    if (ok && mounted) {
-      await AppServices.of(context).analytics.logEvent('profile_updated');
-    }
+    if (ok && mounted) showInfoSnackBar(context, 'Профіль оновлено');
   }
 
-  Future<void> _changePhoto(AppUser user) async {
+  Future<void> _changePhoto() async {
     final String? url = await showPhotoPickerDialog(
       context,
-      name: user.name,
-      currentUrl: user.photoUrl,
+      name: widget.user.name,
+      currentUrl: widget.user.photoUrl,
     );
     if (url == null || !mounted) return;
-    final bool ok = await _run(
-      (s) => s.auth.updateProfile(photoUrl: url),
-      success: url.isEmpty ? 'Фото прибрано' : 'Фото оновлено',
-      reason: 'Помилка оновлення фото',
-    );
+    final bool ok = await widget.profile.updatePhoto(url);
     if (ok && mounted) {
-      await AppServices.of(context).analytics.logEvent('photo_changed');
+      showInfoSnackBar(
+        context,
+        url.isEmpty ? 'Фото прибрано' : 'Фото оновлено',
+      );
     }
   }
 
@@ -109,200 +100,182 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
     if (!confirmed || !mounted) return;
     final NavigatorState navigator = Navigator.of(context);
-    final AppServices services = AppServices.of(context);
-    await services.auth.signOut();
-    await services.analytics.logEvent('logout');
+    await widget.profile.signOut();
     navigator.pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
   }
 
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
-    final AppServices services = AppServices.of(context);
+    final ProfileViewModel profile = widget.profile;
+    final AppUser user = widget.user;
+    final bool saving = profile.saving;
 
-    return StreamBuilder<AppUser?>(
-      stream: services.auth.userChanges(),
-      initialData: services.auth.currentUser,
-      builder: (context, snapshot) {
-        final AppUser? user = snapshot.data;
-        if (user == null) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
-        }
-        return AppShell(
-          selectedIndex: 4,
-          title: 'Профіль',
-          body: PageBody(
-            children: [
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(30),
-                  child: Wrap(
-                    spacing: 30,
-                    runSpacing: 20,
-                    crossAxisAlignment: WrapCrossAlignment.center,
+    return AppShell(
+      selectedIndex: 4,
+      title: 'Профіль',
+      body: PageBody(
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(30),
+              child: Wrap(
+                spacing: 30,
+                runSpacing: 20,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  PhotoAvatar(
+                    name: user.name,
+                    photoUrl: user.photoUrl,
+                    size: 96,
+                    filled: true,
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      PhotoAvatar(
-                        name: user.name,
-                        photoUrl: user.photoUrl,
-                        size: 96,
-                        filled: true,
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(user.name, style: text.headlineMedium),
-                          const SizedBox(height: 6),
-                          Text(user.email, style: text.titleMedium),
-                          const SizedBox(height: 12),
-                          SecondaryButton(
-                            text: 'Змінити фото',
-                            icon: Icons.photo_camera,
-                            onPressed: _saving
-                                ? null
-                                : () => _changePhoto(user),
-                          ),
-                        ],
+                      Text(user.name, style: text.headlineMedium),
+                      const SizedBox(height: 6),
+                      Text(user.email, style: text.titleMedium),
+                      const SizedBox(height: 12),
+                      SecondaryButton(
+                        text: 'Змінити фото',
+                        icon: Icons.photo_camera,
+                        onPressed: saving ? null : _changePhoto,
                       ),
                     ],
                   ),
-                ),
+                ],
               ),
-              const SizedBox(height: 30),
-              ResponsiveColumns(
-                mainFlex: 3,
-                sideFlex: 2,
-                main: SectionCard(
-                  title: 'Особисті дані',
-                  showDivider: false,
-                  child: Form(
-                    key: _formKey,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+            ),
+          ),
+          const SizedBox(height: 30),
+          ResponsiveColumns(
+            mainFlex: 3,
+            sideFlex: 2,
+            main: SectionCard(
+              title: 'Особисті дані',
+              showDivider: false,
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: 10),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const SizedBox(height: 10),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: AppTextField(
-                                label: "Ім'я",
-                                controller: _firstName,
-                                enabled: !_saving,
-                                validator: (v) => Validators.name(v),
-                              ),
-                            ),
-                            const SizedBox(width: 20),
-                            Expanded(
-                              child: AppTextField(
-                                label: 'Прізвище',
-                                controller: _lastName,
-                                enabled: !_saving,
-                                validator: (v) =>
-                                    Validators.name(v, field: 'Прізвище'),
-                              ),
-                            ),
-                          ],
+                        Expanded(
+                          child: AppTextField(
+                            label: "Ім'я",
+                            controller: _firstName,
+                            enabled: !saving,
+                            validator: (v) => Validators.name(v),
+                          ),
                         ),
-                        const SizedBox(height: 30),
-                        AppTextField(
-                          label: 'Електронна пошта',
-                          initialValue: user.email,
-                          prefixIcon: Icons.email,
-                          readOnly: true,
-                          helperText: 'Адресу пошти змінити не можна',
-                        ),
-                        const SizedBox(height: 30),
-                        // Заглушка: дані поза Firebase Auth зберігатимуться
-                        // після інтеграції з Cloud Firestore.
-                        const AppTextField(
-                          label: 'Бажана посада',
-                          initialValue: 'Junior Flutter Developer',
-                          prefixIcon: Icons.work,
-                        ),
-                        if (_error != null) ...[
-                          const SizedBox(height: 30),
-                          ErrorBanner(message: _error!),
-                        ],
-                        const SizedBox(height: 40),
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: PrimaryButton(
-                            text: _saving ? 'Зберігаємо…' : 'Зберегти зміни',
-                            icon: Icons.check,
-                            loading: _saving,
-                            onPressed: _saveProfile,
+                        const SizedBox(width: 20),
+                        Expanded(
+                          child: AppTextField(
+                            label: 'Прізвище',
+                            controller: _lastName,
+                            enabled: !saving,
+                            validator: (v) =>
+                                Validators.name(v, field: 'Прізвище'),
                           ),
                         ),
                       ],
                     ),
-                  ),
-                ),
-                side: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    SectionCard(
-                      title: 'Безпека',
-                      showDivider: false,
-                      child: ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.lock),
-                        title: const Text('Пароль'),
-                        subtitle: const Text('Змінити пароль входу'),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => Navigator.pushNamed(
-                          context,
-                          AppRoutes.changePassword,
-                        ),
-                      ),
+                    const SizedBox(height: 30),
+                    AppTextField(
+                      label: 'Електронна пошта',
+                      initialValue: user.email,
+                      prefixIcon: Icons.email,
+                      readOnly: true,
+                      helperText: 'Адресу пошти змінити не можна',
                     ),
                     const SizedBox(height: 30),
-                    SectionCard(
-                      title: 'Налаштування',
-                      showDivider: false,
-                      child: Column(
-                        children: [
-                          ValueListenableBuilder<ThemeMode>(
-                            valueListenable: themeModeNotifier,
-                            builder: (context, mode, _) => SwitchListTile(
-                              contentPadding: EdgeInsets.zero,
-                              secondary: const Icon(Icons.dark_mode),
-                              title: const Text('Темна тема'),
-                              value: mode == ThemeMode.dark,
-                              onChanged: (dark) => themeModeNotifier.value =
-                                  dark ? ThemeMode.dark : ThemeMode.light,
-                            ),
-                          ),
-                          // Лише для лабораторної роботи: перевірка звітів Sentry.
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(Icons.bug_report),
-                            title: const Text('Згенерувати тестову помилку'),
-                            subtitle: const Text('Перевірка звітів Sentry'),
-                            onTap: () => throw StateError(
-                              'Тестова помилка для перевірки Sentry (ЛР №4)',
-                            ),
-                          ),
-                        ],
-                      ),
+                    AppTextField(
+                      label: 'Бажана посада',
+                      controller: _position,
+                      enabled: !saving,
+                      prefixIcon: Icons.work,
+                      helperText: 'Зберігається на цьому пристрої',
                     ),
-                    const SizedBox(height: 20),
+                    if (profile.error != null) ...[
+                      const SizedBox(height: 30),
+                      ErrorBanner(message: profile.error!),
+                    ],
+                    const SizedBox(height: 40),
                     Align(
-                      alignment: Alignment.centerLeft,
-                      child: DangerTextButton(
-                        text: 'Вийти з облікового запису',
-                        icon: Icons.logout,
-                        onPressed: _logout,
+                      alignment: Alignment.centerRight,
+                      child: PrimaryButton(
+                        text: saving ? 'Зберігаємо…' : 'Зберегти зміни',
+                        icon: Icons.check,
+                        loading: saving,
+                        onPressed: _saveProfile,
                       ),
                     ),
                   ],
                 ),
               ),
-            ],
+            ),
+            side: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SectionCard(
+                  title: 'Безпека',
+                  showDivider: false,
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.lock),
+                    title: const Text('Пароль'),
+                    subtitle: const Text('Змінити пароль входу'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () =>
+                        Navigator.pushNamed(context, AppRoutes.changePassword),
+                  ),
+                ),
+                const SizedBox(height: 30),
+                SectionCard(
+                  title: 'Налаштування',
+                  showDivider: false,
+                  child: Column(
+                    children: [
+                      Consumer<SettingsModel>(
+                        builder: (context, settings, _) => SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          secondary: const Icon(Icons.dark_mode),
+                          title: const Text('Темна тема'),
+                          value: settings.themeMode == ThemeMode.dark,
+                          onChanged: settings.setDarkTheme,
+                        ),
+                      ),
+                      // Лише для лабораторної роботи: перевірка звітів Sentry.
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.bug_report),
+                        title: const Text('Згенерувати тестову помилку'),
+                        subtitle: const Text('Перевірка звітів Sentry'),
+                        onTap: () => throw StateError(
+                          'Тестова помилка для перевірки Sentry (ЛР №4)',
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: DangerTextButton(
+                    text: 'Вийти з облікового запису',
+                    icon: Icons.logout,
+                    onPressed: _logout,
+                  ),
+                ),
+              ],
+            ),
           ),
-        );
-      },
+        ],
+      ),
     );
   }
 }

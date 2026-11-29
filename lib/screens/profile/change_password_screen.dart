@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import '../../core/auth/auth_failure.dart';
 import '../../core/services/app_services.dart';
+import '../../core/state/auth_view_model.dart';
 import '../../core/utils/validators.dart';
 import '../../core/widgets/widgets.dart';
 import '../../routes/app_routes.dart';
@@ -19,10 +20,6 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   final TextEditingController _new = TextEditingController();
   final TextEditingController _confirm = TextEditingController();
 
-  bool _loading = false;
-  String? _error;
-  bool _needsRelogin = false;
-
   @override
   void dispose() {
     _current.dispose();
@@ -31,24 +28,13 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    if (_loading) return;
-    setState(() {
-      _error = null;
-      _needsRelogin = false;
-    });
+  Future<void> _submit(AuthViewModel auth) async {
+    auth.clear();
     if (!_formKey.currentState!.validate()) return;
 
-    final AppServices services = AppServices.of(context);
     final NavigatorState navigator = Navigator.of(context);
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-    setState(() => _loading = true);
-    try {
-      await services.auth.changePassword(
-        currentPassword: _current.text,
-        newPassword: _new.text,
-      );
-      await services.analytics.logEvent('password_changed');
+    if (await auth.changePassword(_current.text, _new.text)) {
       messenger.showSnackBar(
         const SnackBar(
           content: Text('Пароль змінено'),
@@ -56,38 +42,27 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
         ),
       );
       navigator.maybePop();
-    } on AuthFailure catch (e) {
-      if (mounted) {
-        setState(() {
-          _error = e.message;
-          _needsRelogin = e.requiresRecentLogin;
-        });
-      }
-    } catch (e, stackTrace) {
-      await services.errors.recordError(
-        e,
-        stackTrace,
-        reason: 'Помилка зміни пароля',
-      );
-      if (mounted) {
-        setState(
-          () => _error = 'Не вдалося змінити пароль. Спробуйте пізніше.',
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _loading = false);
     }
   }
 
   /// Для `requires-recent-login`: завершує сеанс і повертає на екран входу.
-  Future<void> _signInAgain() async {
+  Future<void> _signInAgain(AuthViewModel auth) async {
     final NavigatorState navigator = Navigator.of(context);
-    await AppServices.of(context).auth.signOut();
+    await auth.signOut();
     navigator.pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
   }
 
   @override
   Widget build(BuildContext context) {
+    return ChangeNotifierProvider(
+      create: (_) => AuthViewModel(AppServices.of(context)),
+      child: Consumer<AuthViewModel>(
+        builder: (context, auth, _) => _form(context, auth),
+      ),
+    );
+  }
+
+  Widget _form(BuildContext context, AuthViewModel auth) {
     final TextTheme text = Theme.of(context).textTheme;
 
     return AppShell(
@@ -118,7 +93,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                         PasswordField(
                           label: 'Поточний пароль',
                           controller: _current,
-                          enabled: !_loading,
+                          enabled: !auth.loading,
                           textInputAction: TextInputAction.next,
                           autofillHints: const [AutofillHints.password],
                           validator: Validators.loginPassword,
@@ -127,7 +102,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                         PasswordField(
                           label: 'Новий пароль',
                           controller: _new,
-                          enabled: !_loading,
+                          enabled: !auth.loading,
                           helperText: 'Мінімум 8 символів, літери та цифри',
                           textInputAction: TextInputAction.next,
                           autofillHints: const [AutofillHints.newPassword],
@@ -143,20 +118,20 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                         PasswordField(
                           label: 'Підтвердіть новий пароль',
                           controller: _confirm,
-                          enabled: !_loading,
+                          enabled: !auth.loading,
                           textInputAction: TextInputAction.done,
                           validator: Validators.confirmPassword(
                             () => _new.text,
                           ),
-                          onFieldSubmitted: (_) => _submit(),
+                          onFieldSubmitted: (_) => _submit(auth),
                         ),
-                        if (_error != null) ...[
+                        if (auth.error != null) ...[
                           const SizedBox(height: 30),
                           ErrorBanner(
-                            message: _error!,
-                            action: _needsRelogin
+                            message: auth.error!,
+                            action: auth.needsRelogin
                                 ? TextButton(
-                                    onPressed: _signInAgain,
+                                    onPressed: () => _signInAgain(auth),
                                     child: const Text('Увійти знову'),
                                   )
                                 : null,
@@ -170,15 +145,17 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                           children: [
                             SecondaryButton(
                               text: 'Скасувати',
-                              onPressed: _loading
+                              onPressed: auth.loading
                                   ? null
                                   : () => Navigator.maybePop(context),
                             ),
                             PrimaryButton(
-                              text: _loading ? 'Зберігаємо…' : 'Змінити пароль',
+                              text: auth.loading
+                                  ? 'Зберігаємо…'
+                                  : 'Змінити пароль',
                               icon: Icons.check,
-                              loading: _loading,
-                              onPressed: _submit,
+                              loading: auth.loading,
+                              onPressed: () => _submit(auth),
                             ),
                           ],
                         ),

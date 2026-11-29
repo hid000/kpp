@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import '../../core/auth/auth_failure.dart';
 import '../../core/services/app_services.dart';
+import '../../core/state/auth_view_model.dart';
 import '../../core/utils/validators.dart';
 import '../../core/widgets/widgets.dart';
 
@@ -16,51 +17,29 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _email = TextEditingController();
 
-  bool _loading = false;
-  String? _sentTo;
-  String? _error;
-
   @override
   void dispose() {
     _email.dispose();
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    if (_loading) return;
-    setState(() {
-      _error = null;
-      _sentTo = null;
-    });
+  Future<void> _submit(AuthViewModel auth) async {
+    auth.clear();
     if (!_formKey.currentState!.validate()) return;
-
-    final AppServices services = AppServices.of(context);
-    final String email = _email.text.trim();
-    setState(() => _loading = true);
-    try {
-      await services.auth.sendPasswordResetEmail(email: email);
-      await services.analytics.logEvent('password_reset_requested');
-      if (mounted) setState(() => _sentTo = email);
-    } on AuthFailure catch (e) {
-      if (mounted) setState(() => _error = e.message);
-    } catch (e, stackTrace) {
-      await services.errors.recordError(
-        e,
-        stackTrace,
-        reason: 'Помилка відновлення пароля',
-      );
-      if (mounted) {
-        setState(
-          () => _error = 'Не вдалося надіслати лист. Спробуйте пізніше.',
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
+    await auth.sendPasswordReset(_email.text.trim());
   }
 
   @override
   Widget build(BuildContext context) {
+    return ChangeNotifierProvider(
+      create: (_) => AuthViewModel(AppServices.of(context)),
+      child: Consumer<AuthViewModel>(
+        builder: (context, auth, _) => _form(context, auth),
+      ),
+    );
+  }
+
+  Widget _form(BuildContext context, AuthViewModel auth) {
     return AuthLayout(
       title: 'Відновлення пароля',
       subtitle: 'Вкажіть пошту — ми надішлемо посилання для скидання пароля.',
@@ -82,30 +61,30 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           child: AppTextField(
             label: 'Електронна пошта',
             controller: _email,
-            enabled: !_loading,
+            enabled: !auth.loading,
             prefixIcon: Icons.email,
             keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.done,
             autofillHints: const [AutofillHints.email],
             validator: Validators.email,
-            onFieldSubmitted: (_) => _submit(),
+            onFieldSubmitted: (_) => _submit(auth),
           ),
         ),
         const SizedBox(height: 30),
         PrimaryButton(
-          text: _loading ? 'Надсилаємо…' : 'Надіслати посилання',
+          text: auth.loading ? 'Надсилаємо…' : 'Надіслати посилання',
           expanded: true,
-          loading: _loading,
-          onPressed: _submit,
+          loading: auth.loading,
+          onPressed: () => _submit(auth),
         ),
-        if (_error != null) ...[
+        if (auth.error != null) ...[
           const SizedBox(height: 24),
-          ErrorBanner(message: _error!),
+          ErrorBanner(message: auth.error!),
         ],
-        if (_sentTo != null) ...[
+        if (auth.resetSentTo != null) ...[
           const SizedBox(height: 40),
           SuccessBanner(
-            title: 'Лист надіслано на $_sentTo.',
+            title: 'Лист надіслано на ${auth.resetSentTo}.',
             message: 'Перевірте теку «Вхідні» або «Спам».',
           ),
         ],

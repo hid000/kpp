@@ -1,17 +1,33 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import '../../core/data/mock_data.dart';
 import '../../core/models/company.dart';
+import '../../core/state/job_store.dart';
 import '../../core/widgets/widgets.dart';
+import '../../routes/app_routes.dart';
+import 'company_actions.dart';
 
-class CompaniesScreen extends StatelessWidget {
+class CompaniesScreen extends StatefulWidget {
   const CompaniesScreen({super.key});
 
-  void _openCompanyDialog(BuildContext context) {
-    showDialog<void>(
-      context: context,
-      builder: (context) => const _CompanyDialog(),
-    );
+  @override
+  State<CompaniesScreen> createState() => _CompaniesScreenState();
+}
+
+class _CompaniesScreenState extends State<CompaniesScreen> {
+  // Ефемерний стан: пошук і порядок потрібні лише цьому екрану.
+  String _query = '';
+  bool _byCity = false;
+
+  List<Company> _visible(List<Company> all) {
+    final String needle = _query.trim().toLowerCase();
+    String key(Company c) => (_byCity ? c.city : c.name).toLowerCase();
+    return [
+      for (final c in all)
+        if (c.name.toLowerCase().contains(needle) ||
+            c.city.toLowerCase().contains(needle))
+          c,
+    ]..sort((a, b) => key(a).compareTo(key(b)));
   }
 
   @override
@@ -19,59 +35,86 @@ class CompaniesScreen extends StatelessWidget {
     return AppShell(
       selectedIndex: 2,
       title: 'Компанії',
-      body: PageBody(
-        children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            runSpacing: 16,
-            children: [
-              const SizedBox(
-                width: 650,
-                child: AppSearchField(hint: 'Назва або місто компанії'),
-              ),
-              PrimaryButton(
-                text: 'Додати компанію',
-                icon: Icons.add,
-                onPressed: () => _openCompanyDialog(context),
-              ),
-            ],
+      body: StoreView(builder: _content),
+    );
+  }
+
+  Widget _content(BuildContext context, JobStore store) {
+    final List<Company> visible = _visible(store.companies);
+    return SliverPage(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 30),
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 16,
+              runSpacing: 16,
+              children: [
+                SizedBox(
+                  width: 520,
+                  child: AppSearchField(
+                    hint: 'Назва або місто компанії',
+                    onChanged: (value) => setState(() => _query = value),
+                  ),
+                ),
+                SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('За назвою')),
+                    ButtonSegment(value: true, label: Text('За містом')),
+                  ],
+                  selected: {_byCity},
+                  onSelectionChanged: (value) =>
+                      setState(() => _byCity = value.first),
+                ),
+                SecondaryButton(
+                  text: 'Кошик',
+                  icon: Icons.delete_outline,
+                  onPressed: () =>
+                      Navigator.pushNamed(context, AppRoutes.trash),
+                ),
+                PrimaryButton(
+                  text: 'Додати компанію',
+                  icon: Icons.add,
+                  onPressed: () =>
+                      Navigator.pushNamed(context, AppRoutes.companyForm),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 40),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              const double gap = 30;
-              final int columns = constraints.maxWidth >= 1100
-                  ? 3
-                  : constraints.maxWidth >= 640
-                  ? 2
-                  : 1;
-              final double width =
-                  (constraints.maxWidth - gap * (columns - 1)) / columns;
-              return Wrap(
-                spacing: gap,
-                runSpacing: gap,
-                children: [
-                  for (final company in MockData.companies)
-                    SizedBox(
-                      width: width,
-                      child: _CompanyCard(
-                        company: company,
-                        onEdit: () => _openCompanyDialog(context),
-                      ),
-                    ),
-                ],
-              );
-            },
+        ),
+        if (visible.isEmpty)
+          const SliverToBoxAdapter(
+            child: EmptyState(
+              icon: Icons.domain_disabled,
+              message: 'Компаній не знайдено',
+            ),
+          )
+        else
+          SliverGrid.builder(
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 460,
+              mainAxisExtent: 220,
+              crossAxisSpacing: 24,
+              mainAxisSpacing: 24,
+            ),
+            itemCount: visible.length,
+            itemBuilder: (context, index) => _CompanyCard(
+              company: visible[index],
+              vacancyCount: context
+                  .read<JobStore>()
+                  .vacanciesOf(visible[index].name)
+                  .length,
+            ),
           ),
-        ],
-      ),
+      ],
     );
   }
 }
 
 /// Відмінювання слова «вакансія» за числом.
-String _vacanciesLabel(int count) {
+String vacanciesLabel(int count) {
   final int mod10 = count % 10;
   final int mod100 = count % 100;
   if (mod10 == 1 && mod100 != 11) return '$count вакансія';
@@ -82,136 +125,78 @@ String _vacanciesLabel(int count) {
 }
 
 class _CompanyCard extends StatelessWidget {
-  const _CompanyCard({required this.company, required this.onEdit});
+  const _CompanyCard({required this.company, required this.vacancyCount});
 
   final Company company;
-  final VoidCallback onEdit;
+  final int vacancyCount;
 
   @override
   Widget build(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(30, 30, 20, 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                InitialsAvatar(text: company.name[0], size: 60),
-                const SizedBox(width: 20),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(company.name, style: text.titleLarge),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${company.city} · ${company.industry}',
-                        style: text.bodyMedium,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 30),
-            const Padding(
-              padding: EdgeInsets.only(right: 10),
-              child: Divider(),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                const Icon(Icons.work, size: 22),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    _vacanciesLabel(company.vacancyCount),
-                    style: text.titleMedium,
-                  ),
-                ),
-                EditDeleteActions(
-                  onEdit: onEdit,
-                  onDelete: () => showConfirmDialog(
-                    context,
-                    title: 'Видалити компанію?',
-                    message:
-                        'Компанію «${company.name}» буде переміщено до Кошика. '
-                        'Її можна відновити протягом 30 днів.',
-                    confirmText: 'У Кошик',
-                    destructive: true,
-                  ),
-                ),
-              ],
-            ),
-          ],
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => Navigator.pushNamed(
+          context,
+          AppRoutes.companyDetails,
+          arguments: company.id,
         ),
-      ),
-    );
-  }
-}
-
-class _CompanyDialog extends StatelessWidget {
-  const _CompanyDialog();
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Нова компанія'),
-      contentPadding: const EdgeInsets.fromLTRB(40, 30, 40, 0),
-      titlePadding: const EdgeInsets.fromLTRB(40, 40, 40, 0),
-      actionsPadding: const EdgeInsets.all(40),
-      content: const SizedBox(
-        width: 620,
-        child: SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 24, 16, 12),
           child: Column(
-            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              AppTextField(label: 'Назва *', initialValue: 'Ciklum'),
-              SizedBox(height: 30),
-              AppTextField(
-                label: 'Вебсайт',
-                initialValue: 'https://www.ciklum.com',
-                prefixIcon: Icons.link,
-              ),
-              SizedBox(height: 30),
               Row(
                 children: [
+                  InitialsAvatar(text: company.name[0], size: 60),
+                  const SizedBox(width: 20),
                   Expanded(
-                    child: AppTextField(label: 'Місто', initialValue: 'Київ'),
-                  ),
-                  SizedBox(width: 20),
-                  Expanded(
-                    child: AppDropdownField(
-                      label: 'Сфера',
-                      initialValue: 'Розробка ПЗ',
-                      items: MockData.industries,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          company.name,
+                          style: text.titleLarge,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${company.city} · ${company.industry}',
+                          style: text.bodyMedium,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
-              SizedBox(height: 30),
-              AppTextField(
-                label: 'Нотатки',
-                initialValue: 'Контакт рекрутера: hr@ciklum.com',
-                maxLines: 4,
+              const Spacer(),
+              const Divider(),
+              Row(
+                children: [
+                  const Icon(Icons.work, size: 22),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      vacanciesLabel(vacancyCount),
+                      style: text.titleMedium,
+                    ),
+                  ),
+                  EditDeleteActions(
+                    onEdit: () => Navigator.pushNamed(
+                      context,
+                      AppRoutes.companyForm,
+                      arguments: company.id,
+                    ),
+                    onDelete: () => confirmMoveCompanyToTrash(context, company),
+                  ),
+                ],
               ),
             ],
           ),
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Скасувати'),
-        ),
-        const SizedBox(width: 20),
-        PrimaryButton(
-          text: 'Зберегти',
-          onPressed: () => Navigator.pop(context),
-        ),
-      ],
     );
   }
 }

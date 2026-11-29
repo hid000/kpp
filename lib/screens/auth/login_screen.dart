@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import '../../core/auth/auth_failure.dart';
 import '../../core/services/app_services.dart';
+import '../../core/state/auth_view_model.dart';
 import '../../core/utils/validators.dart';
 import '../../core/widgets/widgets.dart';
 import '../../routes/app_routes.dart';
@@ -18,9 +19,6 @@ class _LoginScreenState extends State<LoginScreen> {
   final TextEditingController _email = TextEditingController();
   final TextEditingController _password = TextEditingController();
 
-  bool _loading = false;
-  String? _error;
-
   @override
   void dispose() {
     _email.dispose();
@@ -28,32 +26,27 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    if (_loading) return;
-    setState(() => _error = null);
+  Future<void> _submit(AuthViewModel auth) async {
+    auth.clear();
     if (!_formKey.currentState!.validate()) return;
 
-    final AppServices services = AppServices.of(context);
     final NavigatorState navigator = Navigator.of(context);
-    setState(() => _loading = true);
-    try {
-      await services.auth.signIn(email: _email.text, password: _password.text);
-      await services.analytics.logLogin();
+    if (await auth.signIn(_email.text, _password.text)) {
       navigator.pushNamedAndRemoveUntil(AppRoutes.home, (_) => false);
-    } on AuthFailure catch (e) {
-      if (mounted) setState(() => _error = e.message);
-    } catch (e, stackTrace) {
-      await services.errors.recordError(e, stackTrace, reason: 'Помилка входу');
-      if (mounted) {
-        setState(() => _error = 'Не вдалося увійти. Спробуйте пізніше.');
-      }
-    } finally {
-      if (mounted) setState(() => _loading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    return ChangeNotifierProvider(
+      create: (_) => AuthViewModel(AppServices.of(context)),
+      child: Consumer<AuthViewModel>(
+        builder: (context, auth, _) => _form(context, auth),
+      ),
+    );
+  }
+
+  Widget _form(BuildContext context, AuthViewModel auth) {
     return AuthLayout(
       title: 'Вхід',
       subtitle: 'Увійдіть, щоб продовжити пошук роботи',
@@ -66,7 +59,7 @@ class _LoginScreenState extends State<LoginScreen> {
               AppTextField(
                 label: 'Електронна пошта',
                 controller: _email,
-                enabled: !_loading,
+                enabled: !auth.loading,
                 prefixIcon: Icons.email,
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.next,
@@ -76,11 +69,11 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 30),
               PasswordField(
                 controller: _password,
-                enabled: !_loading,
+                enabled: !auth.loading,
                 textInputAction: TextInputAction.done,
                 autofillHints: const [AutofillHints.password],
                 validator: Validators.loginPassword,
-                onFieldSubmitted: (_) => _submit(),
+                onFieldSubmitted: (_) => _submit(auth),
               ),
             ],
           ),
@@ -88,7 +81,7 @@ class _LoginScreenState extends State<LoginScreen> {
         Align(
           alignment: Alignment.centerRight,
           child: TextButton(
-            onPressed: _loading
+            onPressed: auth.loading
                 ? null
                 : () => Navigator.pushNamed(context, AppRoutes.forgotPassword),
             style: TextButton.styleFrom(
@@ -97,16 +90,16 @@ class _LoginScreenState extends State<LoginScreen> {
             child: const Text('Забули пароль?'),
           ),
         ),
-        if (_error != null) ...[
+        if (auth.error != null) ...[
           const SizedBox(height: 8),
-          ErrorBanner(message: _error!),
+          ErrorBanner(message: auth.error!),
         ],
         const SizedBox(height: 24),
         PrimaryButton(
-          text: _loading ? 'Входимо…' : 'Увійти',
+          text: auth.loading ? 'Входимо…' : 'Увійти',
           expanded: true,
-          loading: _loading,
-          onPressed: _submit,
+          loading: auth.loading,
+          onPressed: () => _submit(auth),
         ),
         const SizedBox(height: 16),
         TextLinkRow(

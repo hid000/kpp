@@ -1,24 +1,20 @@
 import 'package:flutter/material.dart';
 
-/// Статичний календар місяця з позначеними днями співбесід.
-class MonthCalendar extends StatelessWidget {
-  const MonthCalendar({
-    super.key,
-    required this.title,
-    required this.daysInMonth,
-    required this.firstWeekday,
-    required this.today,
-    required this.highlighted,
-  });
+import '../../../core/utils/date_format.dart';
 
-  final String title;
-  final int daysInMonth;
+/// Календар місяця з позначеними днями співбесід. Вибраний місяць — ефемерний
+/// стан самого віджета.
+class MonthCalendar extends StatefulWidget {
+  const MonthCalendar({super.key, required this.dates});
 
-  /// День тижня першого числа: 1 — понеділок, 7 — неділя.
-  final int firstWeekday;
-  final int today;
-  final Set<int> highlighted;
+  /// Дати співбесід.
+  final List<DateTime> dates;
 
+  @override
+  State<MonthCalendar> createState() => _MonthCalendarState();
+}
+
+class _MonthCalendarState extends State<MonthCalendar> {
   static const List<String> _weekdays = [
     'Пн',
     'Вт',
@@ -29,34 +25,48 @@ class MonthCalendar extends StatelessWidget {
     'Нд',
   ];
 
+  late DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
+
+  void _shift(int months) =>
+      setState(() => _month = DateTime(_month.year, _month.month + months));
+
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = Theme.of(context).colorScheme;
     final TextTheme text = Theme.of(context).textTheme;
-    final int leading = firstWeekday - 1;
+    final DateTime now = DateTime.now();
+    final int daysInMonth = DateTime(_month.year, _month.month + 1, 0).day;
+    final int leading = _month.weekday - 1;
     final int cells = ((leading + daysInMonth) / 7).ceil() * 7;
+    final Set<int> marked = {
+      for (final d in widget.dates)
+        if (d.year == _month.year && d.month == _month.month) d.day,
+    };
 
     Widget dayCell(int index) {
       final int day = index - leading + 1;
       if (day < 1 || day > daysInMonth) return const SizedBox.shrink();
-      final bool marked = highlighted.contains(day);
-      final bool isToday = day == today;
+      final bool isMarked = marked.contains(day);
+      final bool isToday =
+          day == now.day &&
+          _month.month == now.month &&
+          _month.year == now.year;
       return Center(
         child: Container(
-          width: 50,
-          height: 50,
+          width: 40,
+          height: 40,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: marked ? colors.primary : null,
-            border: isToday && !marked
+            color: isMarked ? colors.primary : null,
+            border: isToday && !isMarked
                 ? Border.all(color: colors.primary, width: 1.5)
                 : null,
           ),
           child: Text(
             '$day',
             style: text.titleMedium?.copyWith(
-              color: marked ? colors.onPrimary : null,
+              color: isMarked ? colors.onPrimary : null,
             ),
           ),
         ),
@@ -65,16 +75,26 @@ class MonthCalendar extends StatelessWidget {
 
     return Card(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 30),
+        padding: const EdgeInsets.fromLTRB(12, 16, 12, 24),
         child: Column(
           children: [
             Row(
               children: [
                 const SizedBox(width: 10),
-                Expanded(child: Text(title, style: text.titleLarge)),
+                Expanded(
+                  child: Text(
+                    '${monthNames[_month.month - 1]} ${_month.year}',
+                    style: text.titleLarge,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Попередній місяць',
+                  onPressed: () => _shift(-1),
+                  icon: const Icon(Icons.chevron_left),
+                ),
                 IconButton(
                   tooltip: 'Наступний місяць',
-                  onPressed: () {},
+                  onPressed: () => _shift(1),
                   icon: const Icon(Icons.chevron_right),
                 ),
               ],
@@ -90,7 +110,7 @@ class MonthCalendar extends StatelessWidget {
             const SizedBox(height: 12),
             for (int week = 0; week < cells ~/ 7; week++)
               SizedBox(
-                height: 70,
+                height: 52,
                 child: Row(
                   children: [
                     for (int d = 0; d < 7; d++)

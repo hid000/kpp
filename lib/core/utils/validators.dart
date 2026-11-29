@@ -64,4 +64,15 @@ abstract final class Validators {
     }
     return null;
   }
+
+  /// Необов'язкове посилання на сторінку (http або https).
+  static String? optionalUrl(String? value) {
+    final String text = value?.trim() ?? '';
+    if (text.isEmpty) return null;
+    final Uri? uri = Uri.tryParse(text);
+    if (uri == null || !uri.scheme.startsWith('http') || uri.host.isEmpty) {
+      return 'Посилання має починатися з http:// або https://';
+    }
+    return null;
+  }
 }

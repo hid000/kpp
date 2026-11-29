@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import '../../core/auth/auth_failure.dart';
 import '../../core/services/app_services.dart';
+import '../../core/state/auth_view_model.dart';
 import '../../core/utils/validators.dart';
 import '../../core/widgets/widgets.dart';
 import '../../routes/app_routes.dart';
@@ -21,9 +22,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final TextEditingController _password = TextEditingController();
   final TextEditingController _confirm = TextEditingController();
 
-  bool _loading = false;
-  String? _error;
-
   @override
   void dispose() {
     _firstName.dispose();
@@ -34,42 +32,31 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
-    if (_loading) return;
-    setState(() => _error = null);
+  Future<void> _submit(AuthViewModel auth) async {
+    auth.clear();
     if (!_formKey.currentState!.validate()) return;
 
-    final AppServices services = AppServices.of(context);
     final NavigatorState navigator = Navigator.of(context);
-    setState(() => _loading = true);
-    try {
-      await services.auth.signUp(
-        email: _email.text,
-        password: _password.text,
-        displayName: '${_firstName.text.trim()} ${_lastName.text.trim()}',
-      );
-      await services.analytics.logSignUp();
+    if (await auth.signUp(
+      email: _email.text,
+      password: _password.text,
+      displayName: '${_firstName.text.trim()} ${_lastName.text.trim()}',
+    )) {
       navigator.pushNamedAndRemoveUntil(AppRoutes.home, (_) => false);
-    } on AuthFailure catch (e) {
-      if (mounted) setState(() => _error = e.message);
-    } catch (e, stackTrace) {
-      await services.errors.recordError(
-        e,
-        stackTrace,
-        reason: 'Помилка реєстрації',
-      );
-      if (mounted) {
-        setState(
-          () => _error = 'Не вдалося зареєструватися. Спробуйте пізніше.',
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _loading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    return ChangeNotifierProvider(
+      create: (_) => AuthViewModel(AppServices.of(context)),
+      child: Consumer<AuthViewModel>(
+        builder: (context, auth, _) => _form(context, auth),
+      ),
+    );
+  }
+
+  Widget _form(BuildContext context, AuthViewModel auth) {
     return AuthLayout(
       title: 'Реєстрація',
       subtitle: 'Створіть обліковий запис Job Search',
@@ -86,7 +73,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     child: AppTextField(
                       label: "Ім'я",
                       controller: _firstName,
-                      enabled: !_loading,
+                      enabled: !auth.loading,
                       textInputAction: TextInputAction.next,
                       autofillHints: const [AutofillHints.givenName],
                       validator: (v) => Validators.name(v),
@@ -97,7 +84,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     child: AppTextField(
                       label: 'Прізвище',
                       controller: _lastName,
-                      enabled: !_loading,
+                      enabled: !auth.loading,
                       textInputAction: TextInputAction.next,
                       autofillHints: const [AutofillHints.familyName],
                       validator: (v) => Validators.name(v, field: 'Прізвище'),
@@ -109,7 +96,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               AppTextField(
                 label: 'Електронна пошта',
                 controller: _email,
-                enabled: !_loading,
+                enabled: !auth.loading,
                 prefixIcon: Icons.email,
                 keyboardType: TextInputType.emailAddress,
                 textInputAction: TextInputAction.next,
@@ -119,7 +106,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               const SizedBox(height: 30),
               PasswordField(
                 controller: _password,
-                enabled: !_loading,
+                enabled: !auth.loading,
                 helperText: 'Мінімум 8 символів, літери та цифри',
                 textInputAction: TextInputAction.next,
                 autofillHints: const [AutofillHints.newPassword],
@@ -128,25 +115,25 @@ class _RegisterScreenState extends State<RegisterScreen> {
               const SizedBox(height: 30),
               PasswordField(
                 controller: _confirm,
-                enabled: !_loading,
+                enabled: !auth.loading,
                 label: 'Підтвердіть пароль',
                 textInputAction: TextInputAction.done,
                 validator: Validators.confirmPassword(() => _password.text),
-                onFieldSubmitted: (_) => _submit(),
+                onFieldSubmitted: (_) => _submit(auth),
               ),
             ],
           ),
         ),
-        if (_error != null) ...[
+        if (auth.error != null) ...[
           const SizedBox(height: 24),
-          ErrorBanner(message: _error!),
+          ErrorBanner(message: auth.error!),
         ],
         const SizedBox(height: 40),
         PrimaryButton(
-          text: _loading ? 'Створюємо…' : 'Створити обліковий запис',
+          text: auth.loading ? 'Створюємо…' : 'Створити обліковий запис',
           expanded: true,
-          loading: _loading,
-          onPressed: _submit,
+          loading: auth.loading,
+          onPressed: () => _submit(auth),
         ),
         const SizedBox(height: 16),
         TextLinkRow(

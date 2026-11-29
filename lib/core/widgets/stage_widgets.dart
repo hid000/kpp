@@ -74,7 +74,15 @@ class FunnelBar extends StatelessWidget {
 
 /// Вертикальна шкала етапів розгляду заявки на сторінці вакансії.
 class StageTimeline extends StatelessWidget {
-  const StageTimeline({super.key, required this.current, required this.dates});
+  const StageTimeline({
+    super.key,
+    required this.current,
+    required this.dates,
+    this.onSelect,
+  });
+
+  /// Натискання на етап повертає або переводить заявку на нього.
+  final ValueChanged<Stage>? onSelect;
 
   final Stage current;
 
@@ -98,70 +106,73 @@ class StageTimeline extends StatelessWidget {
     return Column(
       children: [
         for (int i = 0; i < _flow.length; i++)
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  width: 32,
-                  child: Column(
-                    children: [
-                      const SizedBox(height: 8),
-                      _StageDot(done: i <= currentIndex),
-                      if (i < _flow.length - 1)
-                        Expanded(
-                          child: Container(
-                            width: 2,
-                            color: i < currentIndex
-                                ? colors.primary
-                                : colors.outlineVariant,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(bottom: 24),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+          InkWell(
+            onTap: onSelect == null ? null : () => onSelect!(_flow[i]),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    width: 32,
+                    child: Column(
                       children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(_flow[i].label, style: text.titleMedium),
-                              const SizedBox(height: 4),
-                              Text(
-                                dates[_flow[i]] ?? '—',
-                                style: text.bodyMedium,
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (i == currentIndex)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 28,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colors.primaryContainer,
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              'Поточний',
-                              style: text.labelLarge?.copyWith(
-                                color: colors.onPrimaryContainer,
-                              ),
+                        const SizedBox(height: 8),
+                        _StageDot(done: i <= currentIndex),
+                        if (i < _flow.length - 1)
+                          Expanded(
+                            child: Container(
+                              width: 2,
+                              color: i < currentIndex
+                                  ? colors.primary
+                                  : colors.outlineVariant,
                             ),
                           ),
                       ],
                     ),
                   ),
-                ),
-              ],
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 24),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(_flow[i].label, style: text.titleMedium),
+                                const SizedBox(height: 4),
+                                Text(
+                                  dates[_flow[i]] ?? '—',
+                                  style: text.bodyMedium,
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (i == currentIndex)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 28,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colors.primaryContainer,
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                'Поточний',
+                                style: text.labelLarge?.copyWith(
+                                  color: colors.onPrimaryContainer,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
       ],

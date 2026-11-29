@@ -62,6 +62,7 @@ class InterviewRow extends StatelessWidget {
     required this.interview,
     this.showPlace = false,
     this.showTime = true,
+    this.onTap,
   });
 
   final Interview interview;
@@ -69,9 +70,14 @@ class InterviewRow extends StatelessWidget {
   /// true — підзаголовок «час · місце», інакше «компанія · посада».
   final bool showPlace;
   final bool showTime;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
+    return InkWell(onTap: onTap, child: _content(context));
+  }
+
+  Widget _content(BuildContext context) {
     final TextTheme text = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 10),
@@ -105,9 +111,18 @@ class InterviewRow extends StatelessWidget {
 
 /// Картка співбесіди у списку на екрані «Співбесіди».
 class InterviewCard extends StatelessWidget {
-  const InterviewCard({super.key, required this.interview});
+  const InterviewCard({
+    super.key,
+    required this.interview,
+    required this.onTap,
+    required this.onEdit,
+    required this.onDelete,
+  });
 
   final Interview interview;
+  final VoidCallback onTap;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -115,49 +130,53 @@ class InterviewCard extends StatelessWidget {
     final bool narrow = MediaQuery.sizeOf(context).width < 700;
 
     return Card(
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: narrow ? 16 : 28,
-          vertical: narrow ? 16 : 24,
-        ),
-        child: Row(
-          children: [
-            DateBadge(
-              day: interview.day,
-              month: interview.month,
-              muted: interview.isPast,
-              size: 70,
-            ),
-            SizedBox(width: narrow ? 16 : 30),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(interview.title, style: text.titleLarge),
-                  const SizedBox(height: 6),
-                  Text(interview.subtitle, style: text.bodyLarge),
-                  Text(
-                    '${interview.time} · ${interview.place}',
-                    style: text.bodyLarge,
-                  ),
-                  if (narrow) ...[
-                    const SizedBox(height: 8),
-                    StageChip(stage: interview.stage),
-                  ],
-                ],
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: narrow ? 16 : 28,
+            vertical: narrow ? 16 : 24,
+          ),
+          child: Row(
+            children: [
+              DateBadge(
+                day: interview.day,
+                month: interview.month,
+                muted: interview.isPast,
+                size: 70,
               ),
-            ),
-            if (!narrow) ...[
-              SizedBox(
-                width: 220,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: StageChip(stage: interview.stage),
+              SizedBox(width: narrow ? 16 : 30),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(interview.title, style: text.titleLarge),
+                    const SizedBox(height: 6),
+                    Text(interview.subtitle, style: text.bodyLarge),
+                    Text(
+                      '${interview.time} · ${interview.place}',
+                      style: text.bodyLarge,
+                    ),
+                    if (narrow) ...[
+                      const SizedBox(height: 8),
+                      StageChip(stage: interview.stage),
+                    ],
+                  ],
                 ),
               ),
-              const EditDeleteActions(),
+              if (!narrow) ...[
+                SizedBox(
+                  width: 220,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: StageChip(stage: interview.stage),
+                  ),
+                ),
+                EditDeleteActions(onEdit: onEdit, onDelete: onDelete),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

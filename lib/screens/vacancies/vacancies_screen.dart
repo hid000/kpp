@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 
-import '../../core/data/mock_data.dart';
 import '../../core/models/stage.dart';
 import '../../core/models/vacancy.dart';
+import '../../core/state/job_store.dart';
+import '../../core/state/settings_model.dart';
+import '../../core/state/vacancy_filter.dart';
+import '../../core/utils/date_format.dart';
 import '../../core/widgets/widgets.dart';
 import '../../routes/app_routes.dart';
+import 'vacancy_actions.dart';
 
 class VacanciesScreen extends StatefulWidget {
   const VacanciesScreen({super.key});
@@ -14,199 +20,244 @@ class VacanciesScreen extends StatefulWidget {
 }
 
 class _VacanciesScreenState extends State<VacanciesScreen> {
-  /// null — фільтр «Усі».
-  Stage? _filter;
+  final FocusNode _search = FocusNode();
 
-  List<Vacancy> get _visible => _filter == null
-      ? MockData.vacancies
-      : MockData.vacancies.where((v) => v.stage == _filter).toList();
-
-  Future<void> _confirmDelete(Vacancy vacancy) async {
-    final bool confirmed = await showConfirmDialog(
-      context,
-      title: 'Видалити вакансію?',
-      message:
-          'Вакансію «${vacancy.title}» (${vacancy.company}) буде переміщено '
-          'до Кошика разом зі співбесідами. Її можна відновити протягом 30 днів.',
-      confirmText: 'У Кошик',
-      destructive: true,
-    );
-    if (confirmed && mounted) {
-      showInfoSnackBar(context, 'Вакансію переміщено до Кошика');
-    }
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final bool narrow = MediaQuery.sizeOf(context).width < 900;
-    final TextTheme text = Theme.of(context).textTheme;
-
-    return AppShell(
-      selectedIndex: 1,
-      title: 'Вакансії',
-      body: PageBody(
-        children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            runSpacing: 16,
-            children: [
-              const SizedBox(
-                width: 650,
-                child: AppSearchField(
-                  hint: 'Посада або компанія',
-                  shortcut: 'Ctrl K',
-                ),
-              ),
-              PrimaryButton(
-                text: 'Додати вакансію',
-                icon: Icons.add,
-                onPressed: () =>
-                    Navigator.pushNamed(context, AppRoutes.vacancyForm),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              _filterChip('Усі', null),
-              for (final stage in Stage.values) _filterChip(stage.label, stage),
-            ],
-          ),
-          const SizedBox(height: 20),
-          if (narrow)
-            for (final vacancy in _visible)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: _VacancyCard(
-                  vacancy: vacancy,
-                  onDelete: () => _confirmDelete(vacancy),
-                ),
-              )
-          else
-            _VacancyTable(vacancies: _visible, onDelete: _confirmDelete),
-          const SizedBox(height: 40),
-          Row(
-            children: [
-              Text(
-                '1–${_visible.length} з ${MockData.totalVacancies}',
-                style: text.titleMedium,
-              ),
-              const Spacer(),
-              if (!narrow) ...[
-                Text(
-                  'Підказка: натисніть ? для списку гарячих клавіш',
-                  style: text.bodyMedium,
-                ),
-                const Spacer(),
-              ],
-              Text('Рядків на сторінці: 6', style: text.titleMedium),
-            ],
-          ),
-        ],
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyK, control: true):
+            _search.requestFocus,
+      },
+      child: Focus(
+        autofocus: true,
+        child: AppShell(
+          selectedIndex: 1,
+          title: 'Вакансії',
+          body: StoreView(builder: _content),
+        ),
       ),
     );
   }
 
-  Widget _filterChip(String label, Stage? stage) {
+  Widget _content(BuildContext context, JobStore store) {
+    final VacancyFilter filter = context.watch<VacancyFilter>();
+    final SettingsModel settings = context.watch<SettingsModel>();
+    final List<Vacancy> visible = filter.apply(
+      store.vacancies,
+      settings.vacancySort,
+    );
+    // Таблиця з шести колонок вміщується лише на широкому екрані.
+    final bool narrow = MediaQuery.sizeOf(context).width < 1100;
+
+    return SliverPage(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 16,
+                runSpacing: 16,
+                children: [
+                  SizedBox(
+                    width: 520,
+                    child: AppSearchField(
+                      hint: 'Посада або компанія',
+                      shortcut: 'Ctrl K',
+                      focusNode: _search,
+                      initialValue: filter.query,
+                      onChanged: (value) => filter.query = value,
+                    ),
+                  ),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      SecondaryButton(
+                        text: 'Кошик',
+                        icon: Icons.delete_outline,
+                        onPressed: () =>
+                            Navigator.pushNamed(context, AppRoutes.trash),
+                      ),
+                      PrimaryButton(
+                        text: 'Додати вакансію',
+                        icon: Icons.add,
+                        onPressed: () =>
+                            Navigator.pushNamed(context, AppRoutes.vacancyForm),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  _filterChip(filter, 'Усі', null),
+                  for (final stage in Stage.values)
+                    _filterChip(filter, stage.label, stage),
+                  const SizedBox(width: 12),
+                  DropdownButton<VacancySort>(
+                    value: settings.vacancySort,
+                    underline: const SizedBox.shrink(),
+                    items: [
+                      for (final sort in VacancySort.values)
+                        DropdownMenuItem(value: sort, child: Text(sort.label)),
+                    ],
+                    onChanged: (sort) => settings.setVacancySort(sort!),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Показано ${visible.length} з ${store.vacancies.length}',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              const SizedBox(height: 12),
+            ],
+          ),
+        ),
+        if (visible.isEmpty)
+          const SliverToBoxAdapter(
+            child: EmptyState(
+              icon: Icons.work_outline,
+              message: 'Вакансій не знайдено',
+            ),
+          )
+        else ...[
+          if (!narrow) const SliverToBoxAdapter(child: _TableHeader()),
+          SliverList.separated(
+            itemCount: visible.length,
+            separatorBuilder: (_, _) => SizedBox(height: narrow ? 12 : 4),
+            itemBuilder: (context, index) => narrow
+                ? _VacancyCard(vacancy: visible[index])
+                : _VacancyRow(vacancy: visible[index]),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _filterChip(VacancyFilter filter, String label, Stage? stage) {
     return ChoiceChip(
       label: Text(label),
       labelStyle: const TextStyle(fontSize: 16),
       showCheckmark: false,
-      selected: _filter == stage,
-      onSelected: (_) => setState(() => _filter = stage),
+      selected: filter.stage == stage,
+      onSelected: (_) => filter.stage = stage,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
     );
   }
 }
 
-class _VacancyTable extends StatelessWidget {
-  const _VacancyTable({required this.vacancies, required this.onDelete});
+const List<int> _flex = [4, 3, 3, 2, 3, 2];
 
-  final List<Vacancy> vacancies;
-  final ValueChanged<Vacancy> onDelete;
+Widget _tableRow(List<Widget> cells, {double height = 76}) => SizedBox(
+  height: height,
+  child: Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 24),
+    child: Row(
+      children: [
+        for (int i = 0; i < cells.length; i++)
+          Expanded(
+            flex: _flex[i],
+            child: Align(
+              alignment: i == cells.length - 1
+                  ? Alignment.center
+                  : Alignment.centerLeft,
+              child: cells[i],
+            ),
+          ),
+      ],
+    ),
+  ),
+);
 
-  static const List<int> _flex = [4, 3, 3, 2, 3, 2];
+class _TableHeader extends StatelessWidget {
+  const _TableHeader();
 
   @override
   Widget build(BuildContext context) {
     final ColorScheme colors = Theme.of(context).colorScheme;
-    final TextTheme text = Theme.of(context).textTheme;
-    final TextStyle? header = text.bodyLarge?.copyWith(
-      color: colors.onSurfaceVariant,
+    final TextStyle? style = Theme.of(
+      context,
+    ).textTheme.bodyLarge?.copyWith(color: colors.onSurfaceVariant);
+    return ColoredBox(
+      color: colors.surfaceContainerLow,
+      child: _tableRow(height: 56, [
+        for (final label in const [
+          'Посада',
+          'Компанія',
+          'Етап',
+          'Подано',
+          'Локація',
+          'Дії',
+        ])
+          Text(label, style: style),
+      ]),
     );
+  }
+}
 
-    Widget row(List<Widget> cells, {double height = 80}) => SizedBox(
-      height: height,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 30),
-        child: Row(
-          children: [
-            for (int i = 0; i < cells.length; i++)
-              Expanded(
-                flex: _flex[i],
-                child: Align(
-                  alignment: i == cells.length - 1
-                      ? Alignment.center
-                      : Alignment.centerLeft,
-                  child: cells[i],
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
+void _openDetails(BuildContext context, Vacancy vacancy) => Navigator.pushNamed(
+  context,
+  AppRoutes.vacancyDetails,
+  arguments: vacancy.id,
+);
 
+Widget _actions(BuildContext context, Vacancy vacancy) => EditDeleteActions(
+  onEdit: () => Navigator.pushNamed(
+    context,
+    AppRoutes.vacancyForm,
+    arguments: vacancy.id,
+  ),
+  onDelete: () => confirmMoveVacancyToTrash(context, vacancy),
+);
+
+String _applied(Vacancy vacancy) =>
+    vacancy.appliedAt == null ? '—' : formatDate(vacancy.appliedAt!);
+
+class _VacancyRow extends StatelessWidget {
+  const _VacancyRow({required this.vacancy});
+
+  final Vacancy vacancy;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextStyle? style = Theme.of(context).textTheme.titleMedium;
     return Card(
       clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          ColoredBox(
-            color: colors.surfaceContainerLow,
-            child: row(height: 60, [
-              Text('Посада', style: header),
-              Text('Компанія', style: header),
-              Text('Етап', style: header),
-              Text('Подано', style: header),
-              Text('Локація', style: header),
-              Text('Дії', style: header),
-            ]),
-          ),
-          for (final vacancy in vacancies) ...[
-            const Divider(),
-            InkWell(
-              onTap: () => Navigator.pushNamed(
-                context,
-                AppRoutes.vacancyDetails,
-                arguments: vacancy,
-              ),
-              child: row([
-                Text(vacancy.title, style: text.titleMedium),
-                Text(vacancy.company, style: text.titleMedium),
-                StageChip(stage: vacancy.stage),
-                Text(vacancy.appliedAt ?? '—', style: text.titleMedium),
-                Text(vacancy.location, style: text.titleMedium),
-                EditDeleteActions(
-                  onEdit: () =>
-                      Navigator.pushNamed(context, AppRoutes.vacancyForm),
-                  onDelete: () => onDelete(vacancy),
-                ),
-              ]),
-            ),
-          ],
-        ],
+      margin: EdgeInsets.zero,
+      child: InkWell(
+        onTap: () => _openDetails(context, vacancy),
+        child: _tableRow([
+          Text(vacancy.title, style: style),
+          Text(vacancy.company, style: style),
+          StageChip(stage: vacancy.stage),
+          Text(_applied(vacancy), style: style),
+          Text(vacancy.location, style: style),
+          _actions(context, vacancy),
+        ]),
       ),
     );
   }
 }
 
 class _VacancyCard extends StatelessWidget {
-  const _VacancyCard({required this.vacancy, required this.onDelete});
+  const _VacancyCard({required this.vacancy});
 
   final Vacancy vacancy;
-  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -214,11 +265,7 @@ class _VacancyCard extends StatelessWidget {
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => Navigator.pushNamed(
-          context,
-          AppRoutes.vacancyDetails,
-          arguments: vacancy,
-        ),
+        onTap: () => _openDetails(context, vacancy),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 8, 16),
           child: Row(
@@ -231,7 +278,7 @@ class _VacancyCard extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       '${vacancy.company} · ${vacancy.location}'
-                      ' · ${vacancy.appliedAt ?? '—'}',
+                      ' · ${_applied(vacancy)}',
                       style: text.bodyMedium,
                     ),
                     const SizedBox(height: 10),
@@ -239,11 +286,7 @@ class _VacancyCard extends StatelessWidget {
                   ],
                 ),
               ),
-              EditDeleteActions(
-                onEdit: () =>
-                    Navigator.pushNamed(context, AppRoutes.vacancyForm),
-                onDelete: onDelete,
-              ),
+              _actions(context, vacancy),
             ],
           ),
         ),

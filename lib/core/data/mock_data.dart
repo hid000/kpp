@@ -2,167 +2,11 @@ import '../models/company.dart';
 import '../models/interview.dart';
 import '../models/stage.dart';
 import '../models/vacancy.dart';
+import 'job_repository.dart';
 
-/// Статичні дані замість бекенду (бізнес-логіка не реалізується).
+/// Статичні дані замість бекенду. Дати рахуються від [now], щоб заплановані
+/// співбесіди залишалися майбутніми в будь-який день запуску.
 abstract final class MockData {
-  static const String firstName = 'Роман';
-  static const String lastName = 'Дуб';
-  static const String userName = '$firstName $lastName';
-  static const String email = 'roman.dub@lpnu.ua';
-
-  static const int totalVacancies = 18;
-  static const int activeApplications = 11;
-  static const int interviewsThisWeek = 3;
-  static const int offers = 1;
-
-  static const Map<Stage, int> funnel = {
-    Stage.saved: 4,
-    Stage.applied: 6,
-    Stage.testTask: 3,
-    Stage.interview: 3,
-    Stage.offer: 1,
-    Stage.rejected: 1,
-  };
-
-  static const List<Interview> interviews = [
-    Interview(
-      day: 14,
-      month: 'жов',
-      title: 'HR-співбесіда',
-      company: 'EPAM',
-      position: 'Frontend Developer (React)',
-      time: '10:00',
-      place: 'Google Meet',
-    ),
-    Interview(
-      day: 16,
-      month: 'жов',
-      title: 'Технічна співбесіда',
-      company: 'SoftServe',
-      position: 'Junior Flutter Developer',
-      time: '15:30',
-      place: 'Офіс, Львів',
-    ),
-    Interview(
-      day: 20,
-      month: 'жов',
-      title: 'Перевірка тестового завдання',
-      company: 'GlobalLogic',
-      position: 'QA Engineer',
-      time: '12:00',
-      place: 'Zoom',
-      stage: Stage.testTask,
-    ),
-    Interview(
-      day: 2,
-      month: 'жов',
-      title: 'Ознайомча розмова з рекрутером',
-      company: 'Ciklum',
-      position: 'Mobile Developer',
-      time: '11:00',
-      place: 'Телефон',
-      stage: Stage.offer,
-      isPast: true,
-    ),
-  ];
-
-  static List<Interview> get upcomingInterviews =>
-      interviews.where((i) => !i.isPast).toList();
-
-  static List<Interview> get pastInterviews =>
-      interviews.where((i) => i.isPast).toList();
-
-  /// Вакансія, що показується у формі та на сторінці деталей.
-  static const Vacancy flutterVacancy = Vacancy(
-    title: 'Junior Flutter Developer',
-    company: 'SoftServe',
-    stage: Stage.applied,
-    appliedAt: '12.10.2026',
-    location: 'Львів',
-    salary: '30 000 – 40 000',
-    link: 'https://careers.softserveinc.com/…',
-    notes: 'Підготувати портфоліо та пройти тест з Dart до співбесіди',
-  );
-
-  static const List<Vacancy> vacancies = [
-    flutterVacancy,
-    Vacancy(
-      title: 'Frontend Developer (React)',
-      company: 'EPAM',
-      stage: Stage.interview,
-      appliedAt: '08.10.2026',
-      location: 'Віддалено',
-      workFormat: 'Віддалений',
-    ),
-    Vacancy(
-      title: 'QA Engineer',
-      company: 'GlobalLogic',
-      stage: Stage.testTask,
-      appliedAt: '05.10.2026',
-      location: 'Львів',
-    ),
-    Vacancy(
-      title: 'Mobile Developer',
-      company: 'Ciklum',
-      stage: Stage.offer,
-      appliedAt: '28.09.2026',
-      location: 'Київ',
-    ),
-    Vacancy(
-      title: 'Backend Developer (.NET)',
-      company: 'Intellias',
-      stage: Stage.rejected,
-      appliedAt: '24.09.2026',
-      location: 'Віддалено',
-      workFormat: 'Віддалений',
-    ),
-    Vacancy(
-      title: 'Trainee Software Engineer',
-      company: 'Lohika',
-      stage: Stage.saved,
-      location: 'Львів',
-    ),
-  ];
-
-  static const List<Company> companies = [
-    Company(
-      name: 'SoftServe',
-      city: 'Львів',
-      industry: 'ІТ-аутсорсинг',
-      vacancyCount: 3,
-    ),
-    Company(
-      name: 'EPAM',
-      city: 'Київ',
-      industry: 'ІТ-послуги',
-      vacancyCount: 4,
-    ),
-    Company(
-      name: 'GlobalLogic',
-      city: 'Львів',
-      industry: 'Розробка ПЗ',
-      vacancyCount: 2,
-    ),
-    Company(
-      name: 'Ciklum',
-      city: 'Київ',
-      industry: 'Продуктова розробка',
-      vacancyCount: 3,
-    ),
-    Company(
-      name: 'Intellias',
-      city: 'Львів',
-      industry: 'Автомобільне ПЗ',
-      vacancyCount: 2,
-    ),
-    Company(
-      name: 'Lohika',
-      city: 'Львів',
-      industry: 'Розробка ПЗ',
-      vacancyCount: 1,
-    ),
-  ];
-
   static const List<String> industries = [
     'ІТ-аутсорсинг',
     'ІТ-послуги',
@@ -172,4 +16,176 @@ abstract final class MockData {
   ];
 
   static const List<String> workFormats = ['Офіс', 'Гібридний', 'Віддалений'];
+
+  static JobData seed(DateTime now) {
+    DateTime day(int offset, [int hour = 0, int minute = 0]) =>
+        DateTime(now.year, now.month, now.day + offset, hour, minute);
+
+    Vacancy vacancy(
+      String id,
+      String title,
+      String company,
+      Stage stage, {
+      String location = 'Львів',
+      String workFormat = 'Гібридний',
+      int? applied,
+      String salary = '',
+      String link = '',
+      String notes = '',
+    }) => Vacancy(
+      id: id,
+      title: title,
+      company: company,
+      stage: stage,
+      location: location,
+      workFormat: workFormat,
+      appliedAt: applied == null ? null : day(-applied),
+      salary: salary,
+      link: link,
+      notes: notes,
+      history: {
+        Stage.saved: day(-(applied ?? 1) - 2),
+        if (applied != null) Stage.applied: day(-applied),
+        if (stage != Stage.saved && stage != Stage.applied) stage: day(-1),
+      },
+    );
+
+    Interview interview(
+      String id,
+      Vacancy vacancy,
+      String title,
+      DateTime dateTime,
+      String place, [
+      Stage stage = Stage.interview,
+    ]) => Interview(
+      id: id,
+      vacancyId: vacancy.id,
+      title: title,
+      company: vacancy.company,
+      position: vacancy.title,
+      dateTime: dateTime,
+      place: place,
+      stage: stage,
+    );
+
+    Company company(
+      String id,
+      String name,
+      String city,
+      String industry, {
+      String website = '',
+      String notes = '',
+    }) => Company(
+      id: id,
+      name: name,
+      city: city,
+      industry: industry,
+      website: website,
+      notes: notes,
+    );
+
+    final List<Vacancy> vacancies = [
+      vacancy(
+        'v1',
+        'Junior Flutter Developer',
+        'SoftServe',
+        Stage.applied,
+        applied: 5,
+        salary: '30 000 – 40 000',
+        link: 'https://careers.softserveinc.com',
+        notes: 'Підготувати портфоліо та пройти тест з Dart до співбесіди',
+      ),
+      vacancy(
+        'v2',
+        'Frontend Developer (React)',
+        'EPAM',
+        Stage.interview,
+        location: 'Віддалено',
+        workFormat: 'Віддалений',
+        applied: 9,
+      ),
+      vacancy('v3', 'QA Engineer', 'GlobalLogic', Stage.testTask, applied: 12),
+      vacancy(
+        'v4',
+        'Mobile Developer',
+        'Ciklum',
+        Stage.offer,
+        location: 'Київ',
+        applied: 19,
+      ),
+      vacancy(
+        'v5',
+        'Backend Developer (.NET)',
+        'Intellias',
+        Stage.rejected,
+        location: 'Віддалено',
+        workFormat: 'Віддалений',
+        applied: 23,
+      ),
+      vacancy('v6', 'Trainee Software Engineer', 'Lohika', Stage.saved),
+    ];
+
+    return JobData(
+      vacancies: vacancies,
+      companies: [
+        company(
+          'c1',
+          'SoftServe',
+          'Львів',
+          'ІТ-аутсорсинг',
+          website: 'https://www.softserveinc.com',
+        ),
+        company(
+          'c2',
+          'EPAM',
+          'Київ',
+          'ІТ-послуги',
+          website: 'https://www.epam.com',
+        ),
+        company('c3', 'GlobalLogic', 'Львів', 'Розробка ПЗ'),
+        company(
+          'c4',
+          'Ciklum',
+          'Київ',
+          'Продуктова розробка',
+          website: 'https://www.ciklum.com',
+          notes: 'Контакт рекрутера: hr@ciklum.com',
+        ),
+        company('c5', 'Intellias', 'Львів', 'Автомобільне ПЗ'),
+        company('c6', 'Lohika', 'Львів', 'Розробка ПЗ'),
+      ],
+      interviews: [
+        interview(
+          'i1',
+          vacancies[1],
+          'HR-співбесіда',
+          day(2, 10),
+          'Google Meet',
+        ),
+        interview(
+          'i2',
+          vacancies[0],
+          'Технічна співбесіда',
+          day(4, 15, 30),
+          'Офіс, Львів',
+        ),
+        interview(
+          'i3',
+          vacancies[2],
+          'Перевірка тестового завдання',
+          day(8, 12),
+          'Zoom',
+          Stage.testTask,
+        ),
+        interview(
+          'i4',
+          vacancies[3],
+          'Ознайомча розмова з рекрутером',
+          day(-10, 11),
+          'Телефон',
+          Stage.offer,
+        ),
+      ],
+    );
+  }
 }
