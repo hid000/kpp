@@ -7,6 +7,7 @@ import '../../core/utils/date_format.dart';
 import '../../core/widgets/widgets.dart';
 import '../../routes/app_routes.dart';
 import 'vacancy_actions.dart';
+import 'widgets/attachments_card.dart';
 
 class VacancyDetailsScreen extends StatelessWidget {
   const VacancyDetailsScreen({super.key, required this.vacancyId});
@@ -82,6 +83,8 @@ class VacancyDetailsScreen extends StatelessWidget {
                 showDivider: false,
                 child: _InfoGrid(vacancy: vacancy),
               ),
+              const SizedBox(height: 30),
+              AttachmentsCard(vacancyId: vacancy.id),
               const SizedBox(height: 30),
               SectionCard(
                 title: 'Співбесіди по вакансії',
@@ -185,8 +188,11 @@ class _StagesCard extends StatelessWidget {
 
   void _setStage(BuildContext context, Stage stage) {
     if (stage == vacancy.stage) return;
-    store.setStage(vacancy.id, stage);
-    showInfoSnackBar(context, 'Етап змінено на «${stage.label}»');
+    runStoreAction(
+      context,
+      (s) => s.setStage(vacancy.id, stage),
+      success: 'Етап змінено на «${stage.label}»',
+    );
   }
 
   void _showHistory(BuildContext context) {

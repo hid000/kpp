@@ -2,7 +2,7 @@ import '../models/company.dart';
 import '../models/interview.dart';
 import '../models/stage.dart';
 import '../models/vacancy.dart';
-import 'job_repository.dart';
+import 'repositories.dart';
 
 /// Статичні дані замість бекенду. Дати рахуються від [now], щоб заплановані
 /// співбесіди залишалися майбутніми в будь-який день запуску.

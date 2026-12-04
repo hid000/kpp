@@ -33,16 +33,18 @@ class TrashScreen extends StatelessWidget {
           icon: Icons.work,
           title: '${v.title} · ${v.company}',
           deletedAt: v.deletedAt!,
-          restore: () => store.restoreVacancy(v.id),
-          delete: () => store.deleteVacancyForever(v.id),
+          restore: () => runStoreAction(context, (s) => s.restoreVacancy(v.id)),
+          delete: () =>
+              runStoreAction(context, (s) => s.deleteVacancyForever(v.id)),
         ),
       for (final c in store.trashedCompanies)
         (
           icon: Icons.domain,
           title: c.name,
           deletedAt: c.deletedAt!,
-          restore: () => store.restoreCompany(c.id),
-          delete: () => store.deleteCompanyForever(c.id),
+          restore: () => runStoreAction(context, (s) => s.restoreCompany(c.id)),
+          delete: () =>
+              runStoreAction(context, (s) => s.deleteCompanyForever(c.id)),
         ),
     ];
 

@@ -1,6 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'dart:typed_data';
+
 import 'package:kpp/app.dart';
+import 'package:kpp/core/data/data_failure.dart';
+import 'package:kpp/core/data/in_memory_repositories.dart';
+import 'package:kpp/core/data/repositories.dart';
+import 'package:kpp/core/files/file_storage.dart';
+import 'package:kpp/core/files/picked_file.dart';
 import 'package:kpp/core/services/analytics_service.dart';
 import 'package:kpp/core/services/app_services.dart';
 import 'package:kpp/core/services/error_reporter.dart';
@@ -8,7 +15,11 @@ import 'package:kpp/routes/app_routes.dart';
 
 import 'fakes/fake_auth_repository.dart';
 
-Future<void> _pump(WidgetTester tester, {Size size = const Size(1600, 1200)}) {
+Future<void> _pump(
+  WidgetTester tester, {
+  Size size = const Size(1600, 1200),
+  InMemoryRepository? repository,
+}) {
   tester.view
     ..physicalSize = size
     ..devicePixelRatio = 1;
@@ -19,7 +30,10 @@ Future<void> _pump(WidgetTester tester, {Size size = const Size(1600, 1200)}) {
           auth: FakeAuthRepository(signedIn: true),
           analytics: const NoopAnalyticsService(),
           errors: const NoopErrorReporter(),
-          child: const KppApp(),
+          files: MemoryFileStorage(),
+          pickFile: (_) async =>
+              PickedFile(name: 'resume.pdf', bytes: Uint8List(2048)),
+          child: KppApp(repositories: repository?.repositories),
         ),
       )
       .then((_) => tester.pumpAndSettle());
@@ -158,5 +172,32 @@ void main() {
       tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
       ThemeMode.dark,
     );
+  });
+
+  testWidgets('файл прикріплюється до вакансії', (tester) async {
+    await _pump(tester);
+    await _open(tester, AppRoutes.vacancyDetails, 'v1');
+    await _tap(tester, find.text('Завантажити файл'));
+    expect(find.text('resume.pdf'), findsOneWidget);
+  });
+
+  testWidgets('помилка збереження лишає форму відкритою', (tester) async {
+    final InMemoryRepository repository = InMemoryRepository();
+    await _pump(tester, repository: repository);
+    await _open(tester, AppRoutes.vacancyForm, 'v1');
+    repository.failWith = DataFailure.fromCode('unavailable');
+    await _tap(tester, find.text('Зберегти'));
+    expect(find.textContaining('Немає з’єднання'), findsOneWidget);
+    expect(find.text('Редагування вакансії'), findsWidgets);
+  });
+
+  testWidgets('порожній обліковий запис пропонує приклади', (tester) async {
+    final InMemoryRepository repository = InMemoryRepository(
+      initial: const JobData(),
+    );
+    await _pump(tester, repository: repository);
+    await _tap(tester, find.text('Додати приклади'));
+    expect(find.text('Додати приклади'), findsNothing);
+    expect(await repository.getVacancies(), hasLength(6));
   });
 }

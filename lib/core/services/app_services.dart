@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 
 import '../auth/auth_repository.dart';
+import '../files/file_storage.dart';
+import '../files/picked_file.dart';
 import 'analytics_service.dart';
 import 'error_reporter.dart';
 
@@ -11,12 +13,16 @@ class AppServices extends InheritedWidget {
     required this.auth,
     required this.analytics,
     required this.errors,
+    this.files = const DisabledFileStorage(),
+    this.pickFile = pickDeviceFile,
     required super.child,
   });
 
   final AuthRepository auth;
   final AnalyticsService analytics;
   final ErrorReporter errors;
+  final FileStorage files;
+  final FilePickerFunction pickFile;
 
   static AppServices of(BuildContext context) {
     final AppServices? services = context
@@ -29,5 +35,6 @@ class AppServices extends InheritedWidget {
   bool updateShouldNotify(AppServices oldWidget) =>
       auth != oldWidget.auth ||
       analytics != oldWidget.analytics ||
-      errors != oldWidget.errors;
+      errors != oldWidget.errors ||
+      files != oldWidget.files;
 }

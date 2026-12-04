@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/auth/app_user.dart';
+import '../../core/data/repositories.dart';
 import '../../core/services/app_services.dart';
 import '../../core/state/profile_view_model.dart';
 import '../../core/state/settings_model.dart';
@@ -16,7 +17,11 @@ class ProfileScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
-      create: (_) => ProfileViewModel(AppServices.of(context)),
+      // AppServices читається поза create: там не можна підписуватися.
+      create: (_) => ProfileViewModel(
+        AppServices.of(context),
+        context.read<Repositories>().profile,
+      ),
       child: Consumer<ProfileViewModel>(
         builder: (context, profile, _) {
           final AppUser? user = profile.user;
@@ -55,6 +60,21 @@ class _ProfileViewState extends State<_ProfileView> {
   );
 
   @override
+  void initState() {
+    super.initState();
+    _loadPosition();
+  }
+
+  /// Посада з Firestore має пріоритет над збереженою на пристрої.
+  Future<void> _loadPosition() async {
+    final SettingsModel settings = context.read<SettingsModel>();
+    final String? remote = await widget.profile.loadDesiredPosition();
+    if (remote == null || !mounted) return;
+    _position.text = remote;
+    await settings.setDesiredPosition(remote);
+  }
+
+  @override
   void dispose() {
     _firstName.dispose();
     _lastName.dispose();
@@ -65,11 +85,13 @@ class _ProfileViewState extends State<_ProfileView> {
   Future<void> _saveProfile() async {
     if (!_formKey.currentState!.validate()) return;
     final SettingsModel settings = context.read<SettingsModel>();
-    // Бажана посада не входить до Firebase Auth і зберігається на пристрої.
+    // Бажана посада не входить до Firebase Auth: копія лежить на пристрої,
+    // основний запис — у Firestore.
     await settings.setDesiredPosition(_position.text);
-    final bool ok = await widget.profile.updateName(
-      _firstName.text,
-      _lastName.text,
+    final bool ok = await widget.profile.updateProfile(
+      firstName: _firstName.text,
+      lastName: _lastName.text,
+      desiredPosition: _position.text,
     );
     if (ok && mounted) showInfoSnackBar(context, 'Профіль оновлено');
   }
@@ -88,6 +110,11 @@ class _ProfileViewState extends State<_ProfileView> {
         url.isEmpty ? 'Фото прибрано' : 'Фото оновлено',
       );
     }
+  }
+
+  Future<void> _uploadPhoto() async {
+    final bool ok = await widget.profile.uploadPhoto();
+    if (ok && mounted) showInfoSnackBar(context, 'Фото завантажено');
   }
 
   Future<void> _logout() async {
@@ -137,10 +164,21 @@ class _ProfileViewState extends State<_ProfileView> {
                       const SizedBox(height: 6),
                       Text(user.email, style: text.titleMedium),
                       const SizedBox(height: 12),
-                      SecondaryButton(
-                        text: 'Змінити фото',
-                        icon: Icons.photo_camera,
-                        onPressed: saving ? null : _changePhoto,
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 8,
+                        children: [
+                          SecondaryButton(
+                            text: 'Змінити фото',
+                            icon: Icons.photo_camera,
+                            onPressed: saving ? null : _changePhoto,
+                          ),
+                          SecondaryButton(
+                            text: 'Завантажити з пристрою',
+                            icon: Icons.upload,
+                            onPressed: saving ? null : _uploadPhoto,
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -198,7 +236,7 @@ class _ProfileViewState extends State<_ProfileView> {
                       controller: _position,
                       enabled: !saving,
                       prefixIcon: Icons.work,
-                      helperText: 'Зберігається на цьому пристрої',
+                      helperText: 'Зберігається у вашому профілі',
                     ),
                     if (profile.error != null) ...[
                       const SizedBox(height: 30),

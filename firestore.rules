@@ -1,0 +1,68 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Користувач працює лише зі своїми даними.
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // Рядкове поле обмеженої довжини.
+    function text(value, max) {
+      return value is string && value.size() <= max;
+    }
+
+    function isStage(value) {
+      return value in
+        ['saved', 'applied', 'testTask', 'interview', 'offer', 'rejected'];
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && text(request.resource.data.displayName, 120)
+        && text(request.resource.data.desiredPosition, 120)
+        && request.resource.data.email == request.auth.token.email;
+
+      match /vacancies/{vacancyId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && text(request.resource.data.title, 200)
+          && request.resource.data.title.size() > 0
+          && text(request.resource.data.company, 200)
+          && isStage(request.resource.data.stage)
+          && text(request.resource.data.notes, 5000);
+
+        match /attachments/{attachmentId} {
+          allow read, delete: if isOwner(uid);
+          allow create: if isOwner(uid)
+            && text(request.resource.data.name, 255)
+            && request.resource.data.url.matches('https://.*')
+            && request.resource.data.size is int
+            && request.resource.data.size <= 5 * 1024 * 1024;
+          // Метадані файлу не редагуються.
+          allow update: if false;
+        }
+      }
+
+      match /companies/{companyId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && text(request.resource.data.name, 200)
+          && request.resource.data.name.size() > 0;
+      }
+
+      match /interviews/{interviewId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && text(request.resource.data.title, 200)
+          && request.resource.data.vacancyId is string
+          && request.resource.data.dateTime is timestamp
+          && isStage(request.resource.data.stage);
+      }
+    }
+
+    // Усе інше заборонено за замовчуванням.
+  }
+}

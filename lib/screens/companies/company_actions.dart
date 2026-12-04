@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 import '../../core/models/company.dart';
-import '../../core/state/job_store.dart';
 import '../../core/widgets/widgets.dart';
 
 /// Питає підтвердження й переміщує компанію до Кошика.
@@ -10,7 +8,6 @@ Future<bool> confirmMoveCompanyToTrash(
   BuildContext context,
   Company company,
 ) async {
-  final JobStore store = context.read<JobStore>();
   final bool confirmed = await showConfirmDialog(
     context,
     title: 'Видалити компанію?',
@@ -20,6 +17,6 @@ Future<bool> confirmMoveCompanyToTrash(
     confirmText: 'У Кошик',
     destructive: true,
   );
-  if (confirmed) await store.moveCompanyToTrash(company.id);
-  return confirmed;
+  if (!confirmed || !context.mounted) return false;
+  return runStoreAction(context, (s) => s.moveCompanyToTrash(company.id));
 }

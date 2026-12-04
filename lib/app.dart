@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import 'core/data/job_repository.dart';
+import 'core/data/in_memory_repositories.dart';
+import 'core/data/repositories.dart';
 import 'core/services/app_services.dart';
 import 'core/state/job_store.dart';
 import 'core/state/settings_model.dart';
@@ -11,10 +12,10 @@ import 'routes/app_routes.dart';
 import 'theme/app_theme.dart';
 
 class KppApp extends StatelessWidget {
-  const KppApp({super.key, this.repository, this.storage});
+  const KppApp({super.key, this.repositories, this.storage});
 
   /// За замовчуванням — дані та налаштування лише в пам'яті.
-  final JobRepository? repository;
+  final Repositories? repositories;
   final SettingsStorage? storage;
 
   @override
@@ -25,11 +26,17 @@ class KppApp extends StatelessWidget {
     // Спільний стан розміщено над MaterialApp, тож він доступний усім екранам.
     return MultiProvider(
       providers: [
+        Provider<Repositories>(
+          create: (_) => repositories ?? InMemoryRepository().repositories,
+        ),
         ChangeNotifierProvider(
-          create: (_) => JobStore(
-            repository ?? InMemoryJobRepository(),
+          lazy: false,
+          create: (context) => JobStore(
+            context.read<Repositories>(),
             errors: services.errors,
-          )..load(),
+            files: services.files,
+            userIds: services.auth.userChanges().map((user) => user?.uid),
+          ),
         ),
         ChangeNotifierProvider(
           create: (_) => SettingsModel(storage ?? InMemoryStorage()),

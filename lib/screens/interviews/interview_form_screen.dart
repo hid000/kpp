@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/models/interview.dart';
-import '../../core/models/stage.dart';
 import '../../core/models/vacancy.dart';
+import '../../core/state/interview_editor_view_model.dart';
 import '../../core/state/job_store.dart';
 import '../../core/utils/date_format.dart';
 import '../../core/utils/validators.dart';
@@ -12,21 +12,38 @@ import '../../core/widgets/widgets.dart';
 import '../../routes/app_routes.dart';
 
 /// Планування нової співбесіди або редагування наявної.
-class InterviewFormScreen extends StatefulWidget {
+class InterviewFormScreen extends StatelessWidget {
   const InterviewFormScreen({super.key, required this.args});
 
   final InterviewFormArgs args;
 
   @override
-  State<InterviewFormScreen> createState() => _InterviewFormScreenState();
+  Widget build(BuildContext context) => StoreView(
+    builder: (context, _) => ChangeNotifierProvider(
+      create: (context) => InterviewEditorViewModel(
+        context.read<JobStore>(),
+        interviewId: args.id,
+      ),
+      child: _InterviewForm(args: args),
+    ),
+  );
 }
 
-class _InterviewFormScreenState extends State<InterviewFormScreen> {
+class _InterviewForm extends StatefulWidget {
+  const _InterviewForm({required this.args});
+
+  final InterviewFormArgs args;
+
+  @override
+  State<_InterviewForm> createState() => _InterviewFormState();
+}
+
+class _InterviewFormState extends State<_InterviewForm> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
-  late final Interview? _original = context.read<JobStore>().interviewById(
-    widget.args.id,
-  );
+  late final Interview? _original = context
+      .read<InterviewEditorViewModel>()
+      .original;
 
   late String? _vacancyId = _original?.vacancyId ?? widget.args.vacancyId;
   late DateTime? _date = _original?.dateTime;
@@ -89,26 +106,25 @@ class _InterviewFormScreenState extends State<InterviewFormScreen> {
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
-    final JobStore store = context.read<JobStore>();
     final NavigatorState navigator = Navigator.of(context);
-    final Vacancy vacancy = store.vacancyById(_vacancyId)!;
-    showInfoSnackBar(context, 'Співбесіду збережено');
-    await store.saveInterview(
-      Interview(
-        id: _original?.id ?? store.newId('i'),
-        vacancyId: vacancy.id,
-        title: _title.text.trim(),
-        company: vacancy.company,
-        position: vacancy.title,
-        dateTime: DateTime(
-          _date!.year,
-          _date!.month,
-          _date!.day,
-          _time!.hour,
-          _time!.minute,
-        ),
-        place: _place.text.trim(),
-        stage: _original?.stage ?? Stage.interview,
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final bool ok = await context.read<InterviewEditorViewModel>().submit(
+      vacancyId: _vacancyId!,
+      title: _title.text,
+      dateTime: DateTime(
+        _date!.year,
+        _date!.month,
+        _date!.day,
+        _time!.hour,
+        _time!.minute,
+      ),
+      place: _place.text,
+    );
+    if (!ok || !mounted) return;
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('Співбесіду збережено'),
+        behavior: SnackBarBehavior.floating,
       ),
     );
     navigator.maybePop();
@@ -117,6 +133,8 @@ class _InterviewFormScreenState extends State<InterviewFormScreen> {
   @override
   Widget build(BuildContext context) {
     final JobStore store = context.watch<JobStore>();
+    final InterviewEditorViewModel editor = context
+        .watch<InterviewEditorViewModel>();
     final Map<String, String> vacancies = {
       for (final v in store.vacancies) _label(v): v.id,
     };
@@ -129,6 +147,8 @@ class _InterviewFormScreenState extends State<InterviewFormScreen> {
       body: FormPage(
         formKey: _formKey,
         onSave: _save,
+        saving: editor.saving,
+        error: editor.error,
         fields: [
           AppDropdownField(
             label: 'Вакансія *',

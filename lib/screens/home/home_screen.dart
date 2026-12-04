@@ -39,6 +39,10 @@ class HomeScreen extends StatelessWidget {
           style: text.titleMedium,
         ),
         const SizedBox(height: 32),
+        if (store.isEmpty) ...[
+          const _DemoDataCard(),
+          const SizedBox(height: 32),
+        ],
         _StatsGrid(store: store),
         const SizedBox(height: 40),
         ResponsiveColumns(
@@ -234,6 +238,52 @@ class _FunnelCard extends StatelessWidget {
                 max: max,
               ),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Пропозиція для порожнього облікового запису.
+class _DemoDataCard extends StatefulWidget {
+  const _DemoDataCard();
+
+  @override
+  State<_DemoDataCard> createState() => _DemoDataCardState();
+}
+
+class _DemoDataCardState extends State<_DemoDataCard> {
+  bool _loading = false;
+
+  Future<void> _import() async {
+    setState(() => _loading = true);
+    await runStoreAction(
+      context,
+      (store) => store.importDemoData(),
+      success: 'Приклади додано',
+    );
+    if (mounted) setState(() => _loading = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SectionCard(
+      title: 'Поки що порожньо',
+      showDivider: false,
+      child: Wrap(
+        spacing: 20,
+        runSpacing: 12,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          const Text(
+            'Додайте першу вакансію або заповніть обліковий запис прикладами.',
+          ),
+          PrimaryButton(
+            text: 'Додати приклади',
+            icon: Icons.auto_awesome,
+            loading: _loading,
+            onPressed: _import,
+          ),
         ],
       ),
     );

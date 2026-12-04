@@ -8,8 +8,9 @@ Flutter-застосунок з дисципліни «Кросплатформ�
   (Firebase Crashlytics не підтримує Web).
 - **ЛР №5** — керування станом (Provider), повний перегляд, створення, редагування й видалення
   вакансій, компаній і співбесід, пошук, фільтри та сортування, Кошик, збереження налаштувань
-  у SharedPreferences. Облікові дані захардкоджені (`lib/core/data/mock_data.dart`) і живуть у
-  пам'яті: після перезавантаження сторінки зміни скидаються.
+  у SharedPreferences.
+- **ЛР №6** — дані користувача в Cloud Firestore з правилами доступу, файли (резюме, листи,
+  фото профілю) у Supabase Storage.
 
 ## Екрани
 
@@ -36,7 +37,8 @@ lib/
 │   ├── auth/                 AuthRepository (Firebase Auth), AppUser, AuthFailure
 │   ├── services/             аналітика, звіти про помилки, AppServices
 │   ├── utils/validators.dart правила валідації полів форм
-│   ├── data/                 JobRepository і статичні дані
+│   ├── data/                 репозиторії (Firestore, у пам'яті) і демонстраційні дані
+│   ├── files/                хмарне файлове сховище (Supabase) і вибір файлів
 │   ├── state/                JobStore та інші моделі ChangeNotifier (Provider)
 │   ├── storage/              налаштування у SharedPreferences
 │   ├── models/               Vacancy, Company, Interview, Stage
@@ -65,13 +67,27 @@ flutterfire configure --platforms=web   # перезапише lib/firebase_opti
 У консолі Firebase: **Authentication → Sign-in method → Email/Password → Enable**;
 **Analytics** вмикається разом із Google Analytics для проєкту.
 
+## Cloud Firestore
+
+1. Консоль Firebase → **Firestore Database → Create database** (режим Production).
+2. Вкладка **Rules**: вставити вміст `firestore.rules` і натиснути **Publish**.
+
+Структура: `users/{uid}` і підколекції `vacancies` (з `attachments`), `companies`, `interviews`.
+
+## Supabase Storage
+
+1. Створити проєкт на supabase.com.
+2. **SQL Editor**: виконати `supabase/policies.sql` (створює bucket `job-files` і політики).
+3. Скопіювати `env.example.json` у `env.json` і вписати Project URL та publishable/anon ключ.
+   `env.json` не комітиться. Ключ `service_role` / `secret` у застосунок вставляти не можна.
+
 ## Запуск
 
 ```bash
 flutter pub get
-flutter run -d chrome --dart-define=SENTRY_DSN=https://<key>@<org>.ingest.sentry.io/<id>
+flutter run -d chrome --web-port=5000 --dart-define-from-file=env.json
 flutter test
 ```
 
-Без `SENTRY_DSN` відправлення звітів про помилки вимкнено. Кнопка «Згенерувати тестову
-помилку» в профілі (Налаштування) призначена для перевірки інтеграції з Sentry.
+Без ключів Supabase застосунок працює, але завантаження файлів вимкнене. Без `SENTRY_DSN`
+відправлення звітів про помилки вимкнено.

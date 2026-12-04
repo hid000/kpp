@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
@@ -5,7 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
 import 'core/auth/auth_repository.dart';
-import 'core/data/job_repository.dart';
+import 'core/data/firestore_repositories.dart';
+import 'core/files/supabase_file_storage.dart';
 import 'core/services/analytics_service.dart';
 import 'core/services/app_services.dart';
 import 'core/services/error_reporter.dart';
@@ -35,9 +38,11 @@ Future<void> main() async {
         auth: FirebaseAuthRepository(),
         analytics: FirebaseAnalyticsService(),
         errors: const SentryErrorReporter(),
+        files: SupabaseFileStorage.fromEnvironment(),
         child: KppApp(
-          repository: InMemoryJobRepository(
-            delay: const Duration(milliseconds: 600),
+          repositories: firestoreRepositories(
+            FirebaseFirestore.instance,
+            () => FirebaseAuth.instance.currentUser?.uid,
           ),
           storage: SharedPrefsStorage(preferences),
         ),

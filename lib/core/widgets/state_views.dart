@@ -20,6 +20,13 @@ class StoreView extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Text('Не вдалося завантажити дані'),
+              if (store.loadError != null) ...[
+                const SizedBox(height: 8),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Text(store.loadError!, textAlign: TextAlign.center),
+                ),
+              ],
               const SizedBox(height: 16),
               FilledButton(
                 onPressed: store.load,
@@ -62,4 +69,24 @@ class EmptyState extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Чекає на зміну даних і показує [success] або причину невдачі.
+Future<bool> runStoreAction(
+  BuildContext context,
+  Future<bool> Function(JobStore store) action, {
+  String? success,
+}) async {
+  final JobStore store = context.read<JobStore>();
+  final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+  final bool ok = await action(store);
+  final String? message = ok ? success : store.actionError;
+  if (message != null) {
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+      );
+  }
+  return ok;
 }

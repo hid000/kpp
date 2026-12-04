@@ -3,27 +3,43 @@ import 'package:provider/provider.dart';
 
 import '../../core/data/mock_data.dart';
 import '../../core/models/company.dart';
+import '../../core/state/company_editor_view_model.dart';
 import '../../core/state/job_store.dart';
 import '../../core/utils/validators.dart';
 import '../../core/widgets/form_page.dart';
 import '../../core/widgets/widgets.dart';
 
 /// Створення компанії ([companyId] == null) або редагування наявної.
-class CompanyFormScreen extends StatefulWidget {
+class CompanyFormScreen extends StatelessWidget {
   const CompanyFormScreen({super.key, this.companyId});
 
   final String? companyId;
 
   @override
-  State<CompanyFormScreen> createState() => _CompanyFormScreenState();
+  Widget build(BuildContext context) => StoreView(
+    builder: (context, _) => ChangeNotifierProvider(
+      create: (context) => CompanyEditorViewModel(
+        context.read<JobStore>(),
+        companyId: companyId,
+      ),
+      child: const _CompanyForm(),
+    ),
+  );
 }
 
-class _CompanyFormScreenState extends State<CompanyFormScreen> {
+class _CompanyForm extends StatefulWidget {
+  const _CompanyForm();
+
+  @override
+  State<_CompanyForm> createState() => _CompanyFormState();
+}
+
+class _CompanyFormState extends State<_CompanyForm> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
-  late final Company? _original = context.read<JobStore>().companyById(
-    widget.companyId,
-  );
+  late final Company? _original = context
+      .read<CompanyEditorViewModel>()
+      .original;
 
   late final TextEditingController _name = TextEditingController(
     text: _original?.name,
@@ -48,31 +64,22 @@ class _CompanyFormScreenState extends State<CompanyFormScreen> {
     super.dispose();
   }
 
-  /// Назва обов'язкова й унікальна: вакансії посилаються на компанію за нею.
-  String? _validateName(String? value) {
-    final String name = value?.trim() ?? '';
-    if (name.isEmpty) return 'Введіть назву компанії';
-    final JobStore store = context.read<JobStore>();
-    final bool taken = [...store.companies, ...store.trashedCompanies].any(
-      (c) =>
-          c.id != _original?.id && c.name.toLowerCase() == name.toLowerCase(),
-    );
-    return taken ? 'Компанія з такою назвою вже є' : null;
-  }
-
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
-    final JobStore store = context.read<JobStore>();
     final NavigatorState navigator = Navigator.of(context);
-    showInfoSnackBar(context, 'Компанію збережено');
-    await store.saveCompany(
-      Company(
-        id: _original?.id ?? store.newId('c'),
-        name: _name.text.trim(),
-        city: _city.text.trim(),
-        industry: _industry,
-        website: _website.text.trim(),
-        notes: _notes.text.trim(),
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final bool ok = await context.read<CompanyEditorViewModel>().submit(
+      name: _name.text,
+      city: _city.text,
+      industry: _industry,
+      website: _website.text,
+      notes: _notes.text,
+    );
+    if (!ok || !mounted) return;
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('Компанію збережено'),
+        behavior: SnackBarBehavior.floating,
       ),
     );
     navigator.maybePop();
@@ -80,6 +87,8 @@ class _CompanyFormScreenState extends State<CompanyFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final CompanyEditorViewModel editor = context
+        .watch<CompanyEditorViewModel>();
     return AppShell(
       selectedIndex: 2,
       title: _original == null ? 'Нова компанія' : 'Редагування компанії',
@@ -87,11 +96,13 @@ class _CompanyFormScreenState extends State<CompanyFormScreen> {
       body: FormPage(
         formKey: _formKey,
         onSave: _save,
+        saving: editor.saving,
+        error: editor.error,
         fields: [
           AppTextField(
             label: 'Назва *',
             controller: _name,
-            validator: _validateName,
+            validator: editor.validateName,
           ),
           AppTextField(
             label: 'Вебсайт',

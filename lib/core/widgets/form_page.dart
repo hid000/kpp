@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'app_buttons.dart';
 import 'app_shell.dart';
+import 'feedback_widgets.dart';
 
 /// Спільна розкладка форм створення й редагування: поля у дві колонки на
 /// широкому екрані та кнопки «Скасувати» / «Зберегти».
@@ -12,6 +13,8 @@ class FormPage extends StatelessWidget {
     required this.fields,
     required this.onSave,
     this.footer,
+    this.saving = false,
+    this.error,
   });
 
   final GlobalKey<FormState> formKey;
@@ -20,6 +23,8 @@ class FormPage extends StatelessWidget {
   /// Поле на всю ширину під сіткою (нотатки).
   final Widget? footer;
   final VoidCallback onSave;
+  final bool saving;
+  final String? error;
 
   @override
   Widget build(BuildContext context) {
@@ -51,6 +56,10 @@ class FormPage extends StatelessWidget {
                         const SizedBox(height: 30),
                         footer!,
                       ],
+                      if (error != null) ...[
+                        const SizedBox(height: 30),
+                        ErrorBanner(message: error!),
+                      ],
                       const SizedBox(height: 48),
                       Wrap(
                         alignment: WrapAlignment.end,
@@ -62,8 +71,9 @@ class FormPage extends StatelessWidget {
                             onPressed: () => Navigator.maybePop(context),
                           ),
                           PrimaryButton(
-                            text: 'Зберегти',
+                            text: saving ? 'Зберігаємо…' : 'Зберегти',
                             icon: Icons.check,
+                            loading: saving,
                             onPressed: onSave,
                           ),
                         ],

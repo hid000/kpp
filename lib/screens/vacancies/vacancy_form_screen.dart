@@ -4,29 +4,50 @@ import 'package:provider/provider.dart';
 import '../../core/data/mock_data.dart';
 import '../../core/models/stage.dart';
 import '../../core/models/vacancy.dart';
+import '../../core/services/analytics_service.dart';
 import '../../core/services/app_services.dart';
 import '../../core/state/job_store.dart';
+import '../../core/state/vacancy_editor_view_model.dart';
 import '../../core/utils/date_format.dart';
 import '../../core/utils/validators.dart';
 import '../../core/widgets/form_page.dart';
 import '../../core/widgets/widgets.dart';
 
 /// Створення вакансії ([vacancyId] == null) або редагування наявної.
-class VacancyFormScreen extends StatefulWidget {
+class VacancyFormScreen extends StatelessWidget {
   const VacancyFormScreen({super.key, this.vacancyId});
 
   final String? vacancyId;
 
   @override
-  State<VacancyFormScreen> createState() => _VacancyFormScreenState();
+  Widget build(BuildContext context) {
+    final AnalyticsService analytics = AppServices.of(context).analytics;
+    return StoreView(
+      builder: (context, _) => ChangeNotifierProvider(
+        create: (context) => VacancyEditorViewModel(
+          context.read<JobStore>(),
+          analytics: analytics,
+          vacancyId: vacancyId,
+        ),
+        child: const _VacancyForm(),
+      ),
+    );
+  }
 }
 
-class _VacancyFormScreenState extends State<VacancyFormScreen> {
+class _VacancyForm extends StatefulWidget {
+  const _VacancyForm();
+
+  @override
+  State<_VacancyForm> createState() => _VacancyFormState();
+}
+
+class _VacancyFormState extends State<_VacancyForm> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
-  late final Vacancy? _original = context.read<JobStore>().vacancyById(
-    widget.vacancyId,
-  );
+  late final Vacancy? _original = context
+      .read<VacancyEditorViewModel>()
+      .original;
 
   late final TextEditingController _title = _controller(_original?.title);
   late final TextEditingController _location = _controller(_original?.location);
@@ -77,27 +98,25 @@ class _VacancyFormScreenState extends State<VacancyFormScreen> {
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
-    final JobStore store = context.read<JobStore>();
     final NavigatorState navigator = Navigator.of(context);
-    final AppServices services = AppServices.of(context);
-    showInfoSnackBar(context, 'Вакансію збережено');
-    await store.saveVacancy(
-      Vacancy(
-        id: _original?.id ?? store.newId('v'),
-        title: _title.text.trim(),
-        company: _company!,
-        stage: Stage.values.firstWhere((s) => s.label == _stage),
-        location: _location.text.trim(),
-        appliedAt: _appliedAt,
-        workFormat: _format,
-        salary: _salary.text.trim(),
-        link: _link.text.trim(),
-        notes: _notes.text.trim(),
-        history: _original?.history ?? const {},
-      ),
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final bool ok = await context.read<VacancyEditorViewModel>().submit(
+      title: _title.text,
+      company: _company!,
+      stage: Stage.values.firstWhere((s) => s.label == _stage),
+      location: _location.text,
+      appliedAt: _appliedAt,
+      workFormat: _format,
+      salary: _salary.text,
+      link: _link.text,
+      notes: _notes.text,
     );
-    await services.analytics.logEvent(
-      _original == null ? 'vacancy_created' : 'vacancy_updated',
+    if (!ok || !mounted) return;
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('Вакансію збережено'),
+        behavior: SnackBarBehavior.floating,
+      ),
     );
     navigator.maybePop();
   }
@@ -105,6 +124,8 @@ class _VacancyFormScreenState extends State<VacancyFormScreen> {
   @override
   Widget build(BuildContext context) {
     final JobStore store = context.watch<JobStore>();
+    final VacancyEditorViewModel editor = context
+        .watch<VacancyEditorViewModel>();
     // Компанія наявної вакансії могла потрапити до Кошика.
     final List<String> companies = {
       for (final c in store.companies) c.name,
@@ -118,6 +139,8 @@ class _VacancyFormScreenState extends State<VacancyFormScreen> {
       body: FormPage(
         formKey: _formKey,
         onSave: _save,
+        saving: editor.saving,
+        error: editor.error,
         fields: [
           AppTextField(
             label: 'Посада *',
