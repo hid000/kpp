@@ -1,11 +1,11 @@
 {
-    "name": "kpp",
-    "short_name": "kpp",
+    "name": "Job Search",
+    "short_name": "Job Search",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "Трекер пошуку роботи",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

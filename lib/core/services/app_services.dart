@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../auth/auth_repository.dart';
+import '../config/app_config.dart';
 import '../files/file_storage.dart';
 import '../files/picked_file.dart';
 import 'analytics_service.dart';
@@ -13,6 +14,7 @@ class AppServices extends InheritedWidget {
     required this.auth,
     required this.analytics,
     required this.errors,
+    this.config = const AppConfig(),
     this.files = const DisabledFileStorage(),
     this.pickFile = pickDeviceFile,
     required super.child,
@@ -21,6 +23,7 @@ class AppServices extends InheritedWidget {
   final AuthRepository auth;
   final AnalyticsService analytics;
   final ErrorReporter errors;
+  final AppConfig config;
   final FileStorage files;
   final FilePickerFunction pickFile;
 
@@ -36,5 +39,6 @@ class AppServices extends InheritedWidget {
       auth != oldWidget.auth ||
       analytics != oldWidget.analytics ||
       errors != oldWidget.errors ||
-      files != oldWidget.files;
+      files != oldWidget.files ||
+      config != oldWidget.config;
 }

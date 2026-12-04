@@ -287,16 +287,25 @@ class _ProfileViewState extends State<_ProfileView> {
                           onChanged: settings.setDarkTheme,
                         ),
                       ),
-                      // Лише для лабораторної роботи: перевірка звітів Sentry.
                       ListTile(
                         contentPadding: EdgeInsets.zero,
-                        leading: const Icon(Icons.bug_report),
-                        title: const Text('Згенерувати тестову помилку'),
-                        subtitle: const Text('Перевірка звітів Sentry'),
-                        onTap: () => throw StateError(
-                          'Тестова помилка для перевірки Sentry (ЛР №4)',
+                        leading: const Icon(Icons.dns),
+                        title: const Text('Середовище'),
+                        subtitle: Text(
+                          AppServices.of(context).config.environment.name,
                         ),
                       ),
+                      // Лише для середовища розробки: перевірка звітів Sentry.
+                      if (AppServices.of(context).config.enableDebugTools)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.bug_report),
+                          title: const Text('Згенерувати тестову помилку'),
+                          subtitle: const Text('Перевірка звітів Sentry'),
+                          onTap: () => throw StateError(
+                            'Тестова помилка для перевірки Sentry (ЛР №4)',
+                          ),
+                        ),
                     ],
                   ),
                 ),

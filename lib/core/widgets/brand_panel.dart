@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../services/app_services.dart';
+
 import '../../theme/app_colors.dart';
 
 /// Логотип Job Search: біла валіза на синьому колі.
@@ -49,7 +51,7 @@ class BrandPanel extends StatelessWidget {
               BrandLogo(size: compact ? 64 : 110),
               SizedBox(height: compact ? 12 : 24),
               Text(
-                'Job Search',
+                AppServices.of(context).config.appName,
                 style: (compact ? text.headlineMedium : text.displayMedium)
                     ?.copyWith(color: foreground),
               ),

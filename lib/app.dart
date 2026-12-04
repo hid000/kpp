@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'core/config/app_config.dart';
 import 'core/data/in_memory_repositories.dart';
 import 'core/data/repositories.dart';
 import 'core/services/app_services.dart';
+import 'core/services/logging.dart';
 import 'core/state/job_store.dart';
 import 'core/state/settings_model.dart';
 import 'core/state/vacancy_filter.dart';
@@ -22,6 +24,7 @@ class KppApp extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppServices services = AppServices.of(context);
     final NavigatorObserver? analyticsObserver = services.analytics.observer;
+    final AppConfig config = services.config;
 
     // Спільний стан розміщено над MaterialApp, тож він доступний усім екранам.
     return MultiProvider(
@@ -45,14 +48,25 @@ class KppApp extends StatelessWidget {
       ],
       child: Consumer<SettingsModel>(
         builder: (context, settings, _) => MaterialApp(
-          title: 'Job Search',
+          title: config.appName,
           debugShowCheckedModeBanner: false,
           theme: AppTheme.light,
           darkTheme: AppTheme.dark,
           themeMode: settings.themeMode,
           initialRoute: AppRoutes.login,
           onGenerateRoute: AppRoutes.onGenerateRoute,
-          navigatorObservers: [?analyticsObserver],
+          navigatorObservers: [
+            ?analyticsObserver,
+            if (config.enableLogging) LoggingNavigatorObserver(),
+          ],
+          // Стрічка в кутку не дає сплутати тестову збірку з робочою.
+          builder: config.isProduction
+              ? null
+              : (context, child) => Banner(
+                  message: 'DEV',
+                  location: BannerLocation.topEnd,
+                  child: child,
+                ),
         ),
       ),
     );

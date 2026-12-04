@@ -1,0 +1,139 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main, lab7-ci-cd]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-cd-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  FLUTTER_VERSION: '3.47.4'
+  FIREBASE_PROJECT_ID: kpp-lab-711a4
+
+jobs:
+  test:
+    name: Analyze and test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Static analysis
+        run: flutter analyze
+
+      - name: Tests
+        run: flutter test
+
+  build:
+    name: Build web (${{ matrix.environment }})
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        environment: [dev, prod]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      # Публічні клієнтські ключі зберігаються у Variables репозиторію.
+      # Порожнє значення вимикає відповідний сервіс.
+      - name: Write service configuration
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+          SENTRY_DSN: ${{ vars.SENTRY_DSN }}
+        run: >
+          jq -n '{SUPABASE_URL: env.SUPABASE_URL,
+          SUPABASE_ANON_KEY: env.SUPABASE_ANON_KEY,
+          SENTRY_DSN: env.SENTRY_DSN}' > env.ci.json
+
+      - name: Build
+        run: >
+          flutter build web --release
+          --dart-define-from-file=.env.${{ matrix.environment }}
+          --dart-define-from-file=env.ci.json
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: web-${{ matrix.environment }}
+          path: build/web
+          if-no-files-found: error
+          retention-days: 30
+
+  deploy:
+    name: Deploy to Firebase Hosting (${{ matrix.environment }})
+    needs: build
+    if: >
+      github.event_name != 'pull_request' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/lab7-ci-cd')
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # prod іде на основну адресу сайту, dev - у тимчасовий preview-канал.
+          - environment: prod
+            channel: live
+          - environment: dev
+            channel: dev
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Download artifact
+        uses: actions/download-artifact@v8
+        with:
+          name: web-${{ matrix.environment }}
+          path: build/web
+
+      - name: Check deployment secret
+        env:
+          SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KPP_LAB_711A4 }}
+        run: |
+          if [ -z "$SERVICE_ACCOUNT" ]; then
+            echo "::error::Не задано secret FIREBASE_SERVICE_ACCOUNT_KPP_LAB_711A4"
+            exit 1
+          fi
+
+      - name: Deploy
+        id: deploy
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_KPP_LAB_711A4 }}
+          projectId: ${{ env.FIREBASE_PROJECT_ID }}
+          channelId: ${{ matrix.channel }}
+          expires: 30d
+
+      - name: Summary
+        env:
+          URL: ${{ matrix.channel == 'live' && 'https://kpp-lab-711a4.web.app' || steps.deploy.outputs.details_url }}
+        run: echo "Розгорнуто ${{ matrix.environment }} — $URL" >> "$GITHUB_STEP_SUMMARY"

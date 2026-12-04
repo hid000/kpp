@@ -49,3 +49,7 @@ app.*.map.json
 
 # Локальні ключі сервісів
 env.json
+env.ci.json
+
+# Кеш Firebase CLI
+.firebase/

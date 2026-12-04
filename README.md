@@ -11,6 +11,7 @@ Flutter-застосунок з дисципліни «Кросплатформ�
   у SharedPreferences.
 - **ЛР №6** — дані користувача в Cloud Firestore з правилами доступу, файли (резюме, листи,
   фото профілю) у Supabase Storage.
+- **ЛР №7** — середовища dev і prod та CI/CD у GitHub Actions з розгортанням у Firebase Hosting.
 
 ## Екрани
 
@@ -81,13 +82,37 @@ flutterfire configure --platforms=web   # перезапише lib/firebase_opti
 3. Скопіювати `env.example.json` у `env.json` і вписати Project URL та publishable/anon ключ.
    `env.json` не комітиться. Ключ `service_role` / `secret` у застосунок вставляти не можна.
 
+## Середовища
+
+| Параметр | `.env.dev` | `.env.prod` |
+|---|---|---|
+| `APP_ENV` | development | production |
+| `APP_NAME` | Job Search Dev | Job Search |
+| `ENABLE_LOGGING` | true | false |
+| `ENABLE_DEBUG_TOOLS` | true | false |
+
+Ці файли не містять секретів і зберігаються в репозиторії. Ключі сервісів — окремо, в `env.json`.
+Без файлу середовища застосунок збирається як production.
+
 ## Запуск
 
 ```bash
 flutter pub get
-flutter run -d chrome --web-port=5000 --dart-define-from-file=env.json
+flutter run -d chrome --web-port=5000 --dart-define-from-file=.env.dev --dart-define-from-file=env.json
+flutter run -d chrome --web-port=5000 --release --dart-define-from-file=.env.prod --dart-define-from-file=env.json
+flutter build web --release --dart-define-from-file=.env.prod --dart-define-from-file=env.json
 flutter test
 ```
 
 Без ключів Supabase застосунок працює, але завантаження файлів вимкнене. Без `SENTRY_DSN`
 відправлення звітів про помилки вимкнено.
+
+## CI/CD
+
+`.github/workflows/ci-cd.yml`: аналіз і тести → збірка dev і prod (артефакти `web-dev`, `web-prod`)
+→ розгортання у Firebase Hosting (prod — https://kpp-lab-711a4.web.app, dev — preview-канал `dev`).
+
+Налаштування репозиторію GitHub (**Settings → Secrets and variables → Actions**):
+
+- Secret `FIREBASE_SERVICE_ACCOUNT_KPP_LAB_711A4` — ключ сервісного акаунта (обов'язковий для розгортання).
+- Variables `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SENTRY_DSN` — необов'язкові.

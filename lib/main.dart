@@ -7,11 +7,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
 import 'core/auth/auth_repository.dart';
+import 'core/config/app_config.dart';
 import 'core/data/firestore_repositories.dart';
 import 'core/files/supabase_file_storage.dart';
 import 'core/services/analytics_service.dart';
 import 'core/services/app_services.dart';
 import 'core/services/error_reporter.dart';
+import 'core/services/logging.dart';
 import 'core/storage/settings_storage.dart';
 import 'firebase_options.dart';
 
@@ -22,6 +24,14 @@ const String _sentryDsn = String.fromEnvironment('SENTRY_DSN');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  final AppConfig config = AppConfig.fromEnvironment();
+  const ErrorReporter sentry = SentryErrorReporter();
+  final ErrorReporter errors = config.enableLogging
+      ? LoggingErrorReporter(sentry)
+      : sentry;
+  if (config.enableLogging) {
+    debugPrint('[config] ${config.appName}: ${config.environment.name}');
+  }
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   // Налаштування читаються до запуску, щоб одразу показати обрану тему.
   final SharedPreferences preferences = await SharedPreferences.getInstance();
@@ -31,13 +41,15 @@ Future<void> main() async {
   await SentryFlutter.init(
     (options) {
       options.dsn = _sentryDsn;
+      options.environment = config.environment.name;
       options.tracesSampleRate = 0;
     },
     appRunner: () => runApp(
       AppServices(
         auth: FirebaseAuthRepository(),
         analytics: FirebaseAnalyticsService(),
-        errors: const SentryErrorReporter(),
+        errors: errors,
+        config: config,
         files: SupabaseFileStorage.fromEnvironment(),
         child: KppApp(
           repositories: firestoreRepositories(
